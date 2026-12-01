@@ -1,0 +1,4 @@
+# Fichiers à ne jamais publier
+*.json.local
+Thumbs.db
+.DS_Store
