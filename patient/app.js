@@ -1,0 +1,616 @@
+"use strict";
+
+/* =====================================================================
+   Évaluation du clavier — outil patient
+   Spécification : Bilan_iPad/SPEC.md
+   ===================================================================== */
+
+const VERSION_APP = "0.1.0";
+const FORMAT = "bilan-clavier";
+const VERSION_FORMAT = 1;
+const CLE_STOCKAGE = "bilan-clavier-en-cours";
+const DUREE_COPIE_S = 300;
+
+// Ordre de passation (SPEC 2.5.2) et contenu des séries (2.5.3 à 2.5.6).
+const PARTIES = ["accents", "ponctuation", "chiffres", "signes", "copie"];
+const NOMS_PARTIES = {
+  accents: "Lettres avec accents",
+  ponctuation: "Ponctuation",
+  chiffres: "Chiffres",
+  signes: "Signes spécifiques",
+  copie: "Copie",
+};
+const SERIES = {
+  accents: ["é", "è", "à", "ù", "ê", "ï", "ç"],
+  ponctuation: [".", ",", ":", ";", "?", "!"],
+  signes: ["-", "_", "(", "\"", "@", "+", "=", "'", ")"],
+};
+const CHIFFRES_TROUS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+
+// Variantes typographiques produites par la ponctuation intelligente de l'iPad.
+// Elles sont enregistrées comme fausses, mais signalées (champ "variante_typo"),
+// en attendant la décision de les accepter ou non (SPEC 4.2).
+const VARIANTES = { "’": "'", "‘": "'", "“": "\"", "”": "\"", "«": "\"", "»": "\"" };
+
+const $ = (id) => document.getElementById(id);
+document.querySelectorAll(".num-version").forEach((e) => (e.textContent = VERSION_APP));
+
+/* ---------------------------------------------------------------------
+   État et sauvegarde automatique
+   --------------------------------------------------------------------- */
+let bilan = null;
+
+function maintenant() {
+  return new Date().toISOString();
+}
+
+function sauver() {
+  if (!bilan) return;
+  bilan.modifie_le = maintenant();
+  try {
+    localStorage.setItem(CLE_STOCKAGE, JSON.stringify(bilan));
+  } catch (e) {
+    console.error("Sauvegarde impossible", e);
+  }
+}
+
+function charger() {
+  try {
+    const brut = localStorage.getItem(CLE_STOCKAGE);
+    return brut ? JSON.parse(brut) : null;
+  } catch {
+    return null;
+  }
+}
+
+function effacer() {
+  try {
+    localStorage.removeItem(CLE_STOCKAGE);
+  } catch {}
+  bilan = null;
+}
+
+function nouveauBilan(patient) {
+  const parties = {};
+  for (const p of PARTIES) parties[p] = { statut: "a_faire" };
+  return {
+    format: FORMAT,
+    version_format: VERSION_FORMAT,
+    version_app: VERSION_APP,
+    cree_le: maintenant(),
+    modifie_le: maintenant(),
+    statut: "en_cours",
+    partie_courante: null,
+    patient,
+    parties,
+    pauses: [],
+  };
+}
+
+function prochainePartie() {
+  return PARTIES.find((p) => bilan.parties[p].statut === "a_faire") || null;
+}
+
+/* ---------------------------------------------------------------------
+   Navigation
+   --------------------------------------------------------------------- */
+function afficher(id) {
+  document.querySelectorAll(".ecran").forEach((e) => e.classList.add("cache"));
+  $(id).classList.remove("cache");
+  window.scrollTo(0, 0);
+}
+
+/* ---------------------------------------------------------------------
+   Accueil
+   --------------------------------------------------------------------- */
+function ouvrirAccueil() {
+  const existant = charger();
+  $("existant-message").textContent = "";
+  if (!existant) {
+    bilan = null;
+    $("bilan-existant").classList.add("cache");
+    $("bloc-nouvelle").classList.remove("cache");
+    afficher("ecran-accueil");
+    return;
+  }
+  bilan = existant;
+  // Un bilan resté « en cours » à l'ouverture a été interrompu par un incident
+  // (SPEC 2.2) : on propose seulement de l'exporter tel quel ou de le supprimer.
+  if (bilan.statut === "en_cours") {
+    bilan.statut = "interrompu";
+    if (bilan.partie_courante && bilan.parties[bilan.partie_courante].statut === "en_cours") {
+      bilan.parties[bilan.partie_courante].statut = "interrompue";
+    }
+    bilan.interrompu_le = maintenant();
+    sauver();
+  }
+  const nom = `${bilan.patient.prenom} ${bilan.patient.nom}`;
+  const titres = {
+    pause: "Évaluation en pause",
+    interrompu: "Évaluation interrompue",
+    termine: "Évaluation terminée",
+  };
+  $("existant-titre").textContent = titres[bilan.statut] || "Évaluation enregistrée";
+  let detail = `${nom} — ${bilan.patient.classe} — ${bilan.patient.date_bilan || ""}.`;
+  if (bilan.statut === "pause") detail += ` Prochaine partie : ${NOMS_PARTIES[prochainePartie()]}.`;
+  if (bilan.statut === "interrompu") detail += " L'évaluation s'est arrêtée avant la fin. Elle peut être exportée telle quelle ou supprimée.";
+  if (bilan.statut === "termine") detail += " Le fichier n'a pas encore été marqué comme reçu.";
+  $("existant-detail").textContent = detail;
+  $("btn-reprendre").classList.toggle("cache", bilan.statut !== "pause");
+  $("bilan-existant").classList.remove("cache");
+  // Un seul bilan à la fois sur l'iPad.
+  $("bloc-nouvelle").classList.add("cache");
+  afficher("ecran-accueil");
+}
+
+$("btn-nouvelle").addEventListener("click", () => {
+  $("form-identite").reset();
+  $("f-date").value = dateDuJour();
+  $("erreur-identite").textContent = "";
+  afficher("ecran-identite");
+});
+
+$("btn-reprendre").addEventListener("click", () => {
+  bilan.statut = "en_cours";
+  sauver();
+  ouvrirTransition();
+});
+
+$("btn-partager-existant").addEventListener("click", () => partagerDonnees($("existant-message")));
+
+$("btn-supprimer-existant").addEventListener("click", () => {
+  if (confirm("Supprimer définitivement cette évaluation de cet iPad ? Les réponses non partagées seront perdues.")) {
+    effacer();
+    ouvrirAccueil();
+  }
+});
+
+/* ---------------------------------------------------------------------
+   Identification (SPEC 2.5.1)
+   --------------------------------------------------------------------- */
+function dateDuJour() {
+  const d = new Date();
+  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+}
+
+function dateValide(txt) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(txt);
+  if (!m) return false;
+  const [j, mo, a] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const d = new Date(a, mo - 1, j);
+  return d.getFullYear() === a && d.getMonth() === mo - 1 && d.getDate() === j;
+}
+
+function moisValide(txt) {
+  const m = /^(\d{2})\/(\d{4})$/.exec(txt);
+  return !!m && Number(m[1]) >= 1 && Number(m[1]) <= 12;
+}
+
+$("btn-annuler-identite").addEventListener("click", ouvrirAccueil);
+
+$("form-identite").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const nom = $("f-nom").value.trim();
+  const prenom = $("f-prenom").value.trim();
+  const classe = $("f-classe").value;
+  const date = $("f-date").value.trim();
+  const suivi = $("f-suivi").value.trim();
+  const erreurs = [];
+  if (!nom) erreurs.push("le nom");
+  if (!prenom) erreurs.push("le prénom");
+  if (!classe) erreurs.push("la classe");
+  if (!dateValide(date)) erreurs.push("la date du jour (jj/mm/aaaa)");
+  if (suivi && !moisValide(suivi)) erreurs.push("la date de début du suivi (mm/aaaa)");
+  if (erreurs.length) {
+    $("erreur-identite").textContent = "À compléter ou corriger : " + erreurs.join(", ") + ".";
+    return;
+  }
+  bilan = nouveauBilan({ nom, prenom, classe, date_bilan: date, debut_suivi: suivi || null });
+  sauver();
+  ouvrirTransition();
+});
+
+/* ---------------------------------------------------------------------
+   Transition entre deux parties, et pause (SPEC 2.2)
+   --------------------------------------------------------------------- */
+function ouvrirTransition() {
+  const suite = prochainePartie();
+  if (!suite) return terminer();
+  bilan.partie_courante = null;
+  sauver();
+  const rang = PARTIES.indexOf(suite) + 1;
+  $("transition-etape").textContent = `Partie ${rang} sur ${PARTIES.length}`;
+  $("transition-titre").textContent = NOMS_PARTIES[suite];
+  // La pause est proposée entre deux parties, pas avant la première.
+  const dejaCommence = PARTIES.some((p) => bilan.parties[p].statut !== "a_faire");
+  $("btn-pause").classList.toggle("cache", !dejaCommence);
+  afficher("ecran-transition");
+}
+
+$("btn-commencer").addEventListener("click", () => {
+  const suite = prochainePartie();
+  bilan.partie_courante = suite;
+  const partie = bilan.parties[suite];
+  partie.statut = "en_cours";
+  partie.debut = maintenant();
+  sauver();
+  if (SERIES[suite]) demarrerSerie(suite);
+  else if (suite === "chiffres") demarrerTaupe();
+  else if (suite === "copie") ouvrirChoixTexte();
+});
+
+$("btn-pause").addEventListener("click", () => {
+  bilan.statut = "pause";
+  bilan.pauses.push({ le: maintenant(), partie_suivante: prochainePartie() });
+  sauver();
+  $("pause-suite").textContent = NOMS_PARTIES[prochainePartie()];
+  afficher("ecran-pause");
+});
+
+$("btn-retour-accueil-pause").addEventListener("click", ouvrirAccueil);
+
+function finirPartie(nom) {
+  const partie = bilan.parties[nom];
+  partie.statut = "terminee";
+  partie.fin = maintenant();
+  bilan.partie_courante = null;
+  sauver();
+  ouvrirTransition();
+}
+
+/* ---------------------------------------------------------------------
+   Capture d'un caractère (séries et chasse-taupe)
+   Sur iPad, le clavier virtuel ne s'affiche que si un champ de saisie a le
+   focus. On lit donc ce qui arrive dans le champ, puis on le vide.
+   --------------------------------------------------------------------- */
+function brancherCapture(champ, surCaractere) {
+  let enComposition = false;
+  champ.addEventListener("compositionstart", () => (enComposition = true));
+  champ.addEventListener("compositionend", () => {
+    enComposition = false;
+    lire();
+  });
+  champ.addEventListener("input", (e) => {
+    if (enComposition || e.isComposing) return;
+    lire();
+  });
+  function lire() {
+    const valeur = champ.value;
+    champ.value = "";
+    if (valeur === "") return;
+    surCaractere(valeur);
+  }
+}
+
+function focaliser(champ) {
+  champ.value = "";
+  champ.focus({ preventScroll: true });
+}
+
+function reponseItem(attendu, tape, debutMs) {
+  const variante = VARIANTES[tape] === attendu;
+  return {
+    attendu,
+    tape,
+    juste: tape === attendu,
+    variante_typo: variante,
+    passe: false,
+    temps_ms: Math.round(performance.now() - debutMs),
+  };
+}
+
+function reponsePassee(attendu, debutMs) {
+  return { attendu, tape: null, juste: false, variante_typo: false, passe: true, temps_ms: Math.round(performance.now() - debutMs) };
+}
+
+/* ---------------------------------------------------------------------
+   Séries : accents, ponctuation, signes (SPEC 2.5.3, 2.5.4, 2.5.6, 2.5.7)
+   Une mauvaise touche fait passer à l'item suivant.
+   --------------------------------------------------------------------- */
+const serie = { nom: null, index: 0, debut: 0 };
+
+function demarrerSerie(nom) {
+  serie.nom = nom;
+  bilan.parties[nom].items = [];
+  serie.index = 0;
+  sauver();
+  $("serie-titre").textContent = NOMS_PARTIES[nom];
+  afficher("ecran-serie");
+  afficherItem();
+  focaliser($("serie-saisie"));
+}
+
+function afficherItem() {
+  const liste = SERIES[serie.nom];
+  $("serie-cible").textContent = liste[serie.index];
+  $("serie-progression").textContent = `${serie.index + 1} / ${liste.length}`;
+  serie.debut = performance.now();
+}
+
+function enregistrerItem(reponse) {
+  bilan.parties[serie.nom].items.push(reponse);
+  sauver();
+  serie.index += 1;
+  if (serie.index >= SERIES[serie.nom].length) {
+    $("serie-saisie").blur();
+    finirPartie(serie.nom);
+  } else {
+    afficherItem();
+  }
+}
+
+brancherCapture($("serie-saisie"), (tape) => {
+  if (!serie.nom || $("ecran-serie").classList.contains("cache")) return;
+  enregistrerItem(reponseItem(SERIES[serie.nom][serie.index], tape, serie.debut));
+});
+
+$("serie-passer").addEventListener("click", () => {
+  enregistrerItem(reponsePassee(SERIES[serie.nom][serie.index], serie.debut));
+  if (!$("ecran-serie").classList.contains("cache")) focaliser($("serie-saisie"));
+});
+
+/* ---------------------------------------------------------------------
+   Chiffres : chasse-taupe (SPEC 2.5.5, 2.5.7)
+   10 taupes, chaque chiffre une fois, ordre aléatoire, sans limite de temps.
+   --------------------------------------------------------------------- */
+const SVG_TAUPE = `
+<svg viewBox="0 0 100 90" aria-hidden="true">
+  <ellipse cx="50" cy="60" rx="40" ry="34" fill="#6b4a2b"/>
+  <ellipse cx="50" cy="70" rx="24" ry="18" fill="#c89f74"/>
+  <circle cx="36" cy="46" r="6" fill="#fff"/><circle cx="64" cy="46" r="6" fill="#fff"/>
+  <circle cx="37" cy="47" r="3.2" fill="#111"/><circle cx="63" cy="47" r="3.2" fill="#111"/>
+  <ellipse cx="50" cy="60" rx="8" ry="6" fill="#e56b8a"/>
+  <circle cx="18" cy="30" r="8" fill="#6b4a2b"/><circle cx="82" cy="30" r="8" fill="#6b4a2b"/>
+</svg>`;
+
+const taupe = { ordre: [], index: 0, debut: 0, active: false };
+
+function construireTerrain() {
+  const terrain = $("terrain");
+  terrain.innerHTML = "";
+  for (const c of CHIFFRES_TROUS) {
+    const trou = document.createElement("div");
+    trou.className = "trou";
+    trou.dataset.chiffre = c;
+    trou.innerHTML = `<div class="fosse"><div class="taupe">${SVG_TAUPE}</div></div><div class="chiffre">${c}</div>`;
+    terrain.appendChild(trou);
+  }
+}
+
+function melanger(liste) {
+  const t = liste.slice();
+  for (let i = t.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [t[i], t[j]] = [t[j], t[i]];
+  }
+  return t;
+}
+
+function demarrerTaupe() {
+  construireTerrain();
+  taupe.ordre = melanger(CHIFFRES_TROUS);
+  taupe.index = 0;
+  bilan.parties.chiffres.ordre = taupe.ordre.slice();
+  bilan.parties.chiffres.items = [];
+  sauver();
+  afficher("ecran-taupe");
+  focaliser($("taupe-saisie"));
+  setTimeout(sortirTaupe, 400);
+}
+
+function sortirTaupe() {
+  const c = taupe.ordre[taupe.index];
+  document.querySelectorAll(".trou").forEach((t) => t.classList.toggle("sortie", t.dataset.chiffre === c));
+  $("taupe-progression").textContent = `${taupe.index + 1} / ${taupe.ordre.length}`;
+  taupe.debut = performance.now();
+  taupe.active = true;
+}
+
+function enregistrerTaupe(reponse) {
+  taupe.active = false;
+  bilan.parties.chiffres.items.push(reponse);
+  sauver();
+  document.querySelectorAll(".trou").forEach((t) => t.classList.remove("sortie"));
+  taupe.index += 1;
+  if (taupe.index >= taupe.ordre.length) {
+    $("taupe-saisie").blur();
+    setTimeout(() => finirPartie("chiffres"), 300);
+  } else {
+    setTimeout(sortirTaupe, 350);
+  }
+}
+
+brancherCapture($("taupe-saisie"), (tape) => {
+  if (!taupe.active || $("ecran-taupe").classList.contains("cache")) return;
+  enregistrerTaupe(reponseItem(taupe.ordre[taupe.index], tape, taupe.debut));
+});
+
+$("taupe-passer").addEventListener("click", () => {
+  if (!taupe.active) return;
+  enregistrerTaupe(reponsePassee(taupe.ordre[taupe.index], taupe.debut));
+  focaliser($("taupe-saisie"));
+});
+
+/* ---------------------------------------------------------------------
+   Copie (SPEC 2.6, 2.7)
+   Chronomètre lancé à la première frappe ; arrêt par « Terminé » (durée de la
+   première à la dernière frappe) ou automatiquement à 5 minutes.
+   Chaque modification du texte est enregistrée avec son moment.
+   --------------------------------------------------------------------- */
+const copie = { texte: null, t0: null, precedent: "", minuteur: null, fini: false };
+
+function ouvrirChoixTexte() {
+  const zone = $("cartes-textes");
+  zone.innerHTML = "";
+  for (const t of TEXTES_COPIE) {
+    const b = document.createElement("button");
+    b.className = "carte-texte";
+    b.innerHTML = `<img src="${t.image}" alt=""><span></span>`;
+    b.querySelector("span").textContent = t.titre;
+    b.addEventListener("click", () => demarrerCopie(t));
+    zone.appendChild(b);
+  }
+  afficher("ecran-choix");
+}
+
+function demarrerCopie(texte) {
+  copie.texte = texte;
+  copie.t0 = null;
+  copie.precedent = "";
+  copie.fini = false;
+  const p = bilan.parties.copie;
+  Object.assign(p, {
+    texte_id: texte.id,
+    titre: texte.titre,
+    texte_modele: texte.texte,
+    duree_max_s: DUREE_COPIE_S,
+    debut_frappe: null,
+    texte_final: "",
+    frappes: [],
+  });
+  sauver();
+  $("copie-titre").textContent = texte.titre;
+  $("copie-modele").textContent = texte.texte;
+  const zone = $("copie-saisie");
+  zone.value = "";
+  zone.readOnly = false;
+  $("chrono").textContent = `${DUREE_COPIE_S} s`;
+  $("btn-termine").disabled = true;
+  afficher("ecran-copie");
+  zone.focus({ preventScroll: true });
+}
+
+// Différence entre l'ancien et le nouveau texte : position, nombre de
+// caractères supprimés et texte ajouté (couvre frappe, effacement, suggestion,
+// correction automatique).
+function difference(avant, apres) {
+  let debut = 0;
+  while (debut < avant.length && debut < apres.length && avant[debut] === apres[debut]) debut++;
+  let finA = avant.length, finB = apres.length;
+  while (finA > debut && finB > debut && avant[finA - 1] === apres[finB - 1]) { finA--; finB--; }
+  return { pos: debut, suppr: finA - debut, ajout: apres.slice(debut, finB) };
+}
+
+$("copie-saisie").addEventListener("input", (e) => {
+  if (copie.fini) return;
+  const p = bilan.parties.copie;
+  const valeur = e.target.value;
+  const now = performance.now();
+  if (copie.t0 === null) {
+    copie.t0 = now;
+    p.debut_frappe = maintenant();
+    copie.minuteur = setInterval(majChrono, 250);
+    $("btn-termine").disabled = false;
+  }
+  const t = Math.round(now - copie.t0);
+  const d = difference(copie.precedent, valeur);
+  if (d.suppr || d.ajout) p.frappes.push({ t_ms: t, pos: d.pos, suppr: d.suppr, ajout: d.ajout });
+  copie.precedent = valeur;
+  p.texte_final = valeur;
+  sauver();
+  if (t >= DUREE_COPIE_S * 1000) arreterCopie("temps_ecoule");
+});
+
+function majChrono() {
+  if (copie.t0 === null || copie.fini) return;
+  const ecoule = performance.now() - copie.t0;
+  const reste = Math.max(0, Math.ceil(DUREE_COPIE_S - ecoule / 1000));
+  $("chrono").textContent = `${reste} s`;
+  if (ecoule >= DUREE_COPIE_S * 1000) arreterCopie("temps_ecoule");
+}
+
+$("btn-termine").addEventListener("click", () => arreterCopie("termine"));
+
+function compterCaracteres(texte) {
+  return Array.from(texte.replace(/\s/g, "")).length;
+}
+
+function arreterCopie(mode) {
+  if (copie.fini) return;
+  copie.fini = true;
+  clearInterval(copie.minuteur);
+  const zone = $("copie-saisie");
+  zone.readOnly = true;
+  zone.blur();
+  const p = bilan.parties.copie;
+  p.texte_final = zone.value;
+  p.arret = mode;
+  let duree_s;
+  if (mode === "temps_ecoule") {
+    duree_s = DUREE_COPIE_S;
+  } else {
+    const derniere = p.frappes.length ? p.frappes[p.frappes.length - 1].t_ms : 0;
+    duree_s = derniere / 1000;
+  }
+  p.duree_s = duree_s;
+  p.caracteres_hors_espaces = compterCaracteres(p.texte_final);
+  // Vitesse (SPEC 2.7) : (caractères hors espaces ÷ 5) ÷ minutes réelles.
+  p.vitesse_mots_min = duree_s > 0 ? (p.caracteres_hors_espaces / 5) / (duree_s / 60) : null;
+  sauver();
+  finirPartie("copie");
+}
+
+/* ---------------------------------------------------------------------
+   Fin et partage des données (SPEC 2.2)
+   --------------------------------------------------------------------- */
+function terminer() {
+  bilan.statut = "termine";
+  bilan.termine_le = maintenant();
+  sauver();
+  $("fin-message").textContent = "";
+  afficher("ecran-fin");
+}
+
+function nomFichier() {
+  const propre = (s) =>
+    (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+  const [j, m, a] = (bilan.patient.date_bilan || "").split("/");
+  const date = a ? `${a}-${m}-${j}` : "sans-date";
+  return `bilan-clavier_${propre(bilan.patient.nom)}_${propre(bilan.patient.prenom)}_${date}.json`;
+}
+
+async function partagerDonnees(zoneMessage) {
+  zoneMessage.className = "message";
+  bilan.exporte_le = maintenant();
+  sauver();
+  const fichier = new File([JSON.stringify(bilan, null, 2)], nomFichier(), { type: "application/json" });
+  if (navigator.canShare && navigator.canShare({ files: [fichier] })) {
+    try {
+      await navigator.share({ files: [fichier], title: fichier.name });
+      zoneMessage.textContent = "Fichier envoyé au menu de partage. Vérifie qu'il est bien arrivé.";
+    } catch (err) {
+      zoneMessage.textContent =
+        err.name === "AbortError" ? "Partage annulé." : "Le partage a échoué : " + err.message;
+      if (err.name !== "AbortError") zoneMessage.classList.add("erreur");
+    }
+    return;
+  }
+  // Secours : téléchargement du fichier.
+  const url = URL.createObjectURL(fichier);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fichier.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  zoneMessage.textContent = "Partage indisponible sur cet appareil : le fichier a été téléchargé.";
+}
+
+$("btn-partager-fin").addEventListener("click", () => partagerDonnees($("fin-message")));
+
+$("btn-effacer-fin").addEventListener("click", () => {
+  if (confirm("Le fichier a-t-il bien été reçu ? L'évaluation sera effacée de cet iPad.")) {
+    effacer();
+    ouvrirAccueil();
+  }
+});
+
+/* ---------------------------------------------------------------------
+   Démarrage
+   --------------------------------------------------------------------- */
+ouvrirAccueil();
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch((e) => console.error("Mode hors ligne indisponible", e));
+}

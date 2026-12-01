@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Évaluation clavier</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icones/icone-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Éval. clavier">
+  <meta name="theme-color" content="#2563eb">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Accueil -->
+  <section id="ecran-accueil" class="ecran">
+    <h1>Évaluation du clavier</h1>
+    <div id="bilan-existant" class="carte cache">
+      <h2 id="existant-titre"></h2>
+      <p id="existant-detail"></p>
+      <div class="boutons">
+        <button id="btn-reprendre" class="cache">Reprendre</button>
+        <button id="btn-partager-existant">Partager les données</button>
+        <button id="btn-supprimer-existant" class="danger">Supprimer</button>
+      </div>
+      <p id="existant-message" class="message"></p>
+    </div>
+    <div id="bloc-nouvelle" class="carte">
+      <button id="btn-nouvelle" class="grand">Nouvelle évaluation</button>
+    </div>
+    <p class="version">Version <span class="num-version"></span></p>
+  </section>
+
+  <!-- Identification -->
+  <section id="ecran-identite" class="ecran cache">
+    <h1>Informations</h1>
+    <form id="form-identite" class="carte formulaire" novalidate>
+      <label>Nom
+        <input id="f-nom" type="text" autocomplete="off" autocapitalize="words" required>
+      </label>
+      <label>Prénom
+        <input id="f-prenom" type="text" autocomplete="off" autocapitalize="words" required>
+      </label>
+      <label>Classe
+        <select id="f-classe" required>
+          <option value="">— choisir —</option>
+          <option>CP</option><option>CE1</option><option>CE2</option><option>CM1</option><option>CM2</option>
+          <option>6e</option><option>5e</option><option>4e</option><option>3e</option><option>2nde</option>
+        </select>
+      </label>
+      <label>Date du jour <span class="aide">jj/mm/aaaa</span>
+        <input id="f-date" type="text" inputmode="numeric" placeholder="jj/mm/aaaa" autocomplete="off">
+      </label>
+      <label>Date de début du suivi <span class="aide">mm/aaaa</span>
+        <input id="f-suivi" type="text" inputmode="numeric" placeholder="mm/aaaa" autocomplete="off">
+      </label>
+      <p id="erreur-identite" class="message erreur"></p>
+      <div class="boutons">
+        <button type="button" id="btn-annuler-identite" class="secondaire">Retour</button>
+        <button type="submit">Valider</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- Transition entre deux parties -->
+  <section id="ecran-transition" class="ecran cache">
+    <p class="etape" id="transition-etape"></p>
+    <h1 id="transition-titre"></h1>
+    <div class="boutons centre">
+      <button id="btn-commencer" class="grand">Commencer</button>
+    </div>
+    <div class="boutons centre">
+      <button id="btn-pause" class="secondaire cache">Mettre en pause</button>
+    </div>
+  </section>
+
+  <!-- Séries : accents, ponctuation, signes -->
+  <section id="ecran-serie" class="ecran cache">
+    <p class="etape" id="serie-titre"></p>
+    <p class="progression" id="serie-progression"></p>
+    <div class="cible" id="serie-cible"></div>
+    <input id="serie-saisie" class="saisie-item" type="text" autocomplete="off" autocorrect="off"
+           autocapitalize="off" spellcheck="false" aria-label="Zone de frappe">
+    <p class="aide centre">Touche la zone ci-dessus si le clavier n'est pas affiché.</p>
+    <div class="boutons centre">
+      <button id="serie-passer" class="secondaire">Passer</button>
+    </div>
+  </section>
+
+  <!-- Chiffres : chasse-taupe -->
+  <section id="ecran-taupe" class="ecran cache">
+    <p class="etape">Chiffres</p>
+    <p class="progression" id="taupe-progression"></p>
+    <div class="terrain" id="terrain"></div>
+    <input id="taupe-saisie" class="saisie-item" type="text" autocomplete="off" autocorrect="off"
+           autocapitalize="off" spellcheck="false" aria-label="Zone de frappe">
+    <p class="aide centre">Touche la zone ci-dessus si le clavier n'est pas affiché.</p>
+    <div class="boutons centre">
+      <button id="taupe-passer" class="secondaire">Passer</button>
+    </div>
+  </section>
+
+  <!-- Copie : choix du texte -->
+  <section id="ecran-choix" class="ecran cache">
+    <p class="etape">Copie</p>
+    <h1>Choisis ton texte</h1>
+    <div class="cartes-textes" id="cartes-textes"></div>
+  </section>
+
+  <!-- Copie : exercice -->
+  <section id="ecran-copie" class="ecran cache">
+    <div class="entete-copie">
+      <p class="etape" id="copie-titre"></p>
+      <p class="chrono" id="chrono">300 s</p>
+    </div>
+    <div class="modele" id="copie-modele"></div>
+    <textarea id="copie-saisie" rows="8" aria-label="Zone de copie"></textarea>
+    <div class="boutons centre">
+      <button id="btn-termine" disabled>Terminé</button>
+    </div>
+  </section>
+
+  <!-- Pause -->
+  <section id="ecran-pause" class="ecran cache">
+    <h1>Évaluation en pause</h1>
+    <p class="centre">Les réponses sont enregistrées sur cet iPad.<br>
+      À la prochaine ouverture, l'évaluation reprendra à la partie : <b id="pause-suite"></b>.</p>
+    <div class="boutons centre">
+      <button id="btn-retour-accueil-pause" class="secondaire">Retour à l'accueil</button>
+    </div>
+  </section>
+
+  <!-- Fin -->
+  <section id="ecran-fin" class="ecran cache">
+    <h1>Évaluation terminée</h1>
+    <p class="centre">Bravo et merci !</p>
+    <div class="carte">
+      <div class="boutons centre">
+        <button id="btn-partager-fin" class="grand">Partager les données</button>
+      </div>
+      <p id="fin-message" class="message centre"></p>
+      <hr>
+      <p class="aide">Une fois le fichier bien reçu par l'ergothérapeute :</p>
+      <div class="boutons">
+        <button id="btn-effacer-fin" class="danger">Fichier bien reçu : effacer de cet iPad</button>
+      </div>
+    </div>
+  </section>
+
+  <script src="textes.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
