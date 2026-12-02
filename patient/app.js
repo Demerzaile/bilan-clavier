@@ -5,7 +5,7 @@
    Spécification : Bilan_iPad/SPEC.md
    ===================================================================== */
 
-const VERSION_APP = "0.1.0";
+const VERSION_APP = "0.2.0";
 const FORMAT = "bilan-clavier";
 const VERSION_FORMAT = 1;
 const CLE_STOCKAGE = "bilan-clavier-en-cours";
@@ -558,7 +558,84 @@ function terminer() {
   bilan.termine_le = maintenant();
   sauver();
   $("fin-message").textContent = "";
+  afficherRetour();
   afficher("ecran-fin");
+}
+
+/* ---------------------------------------------------------------------
+   Retour au jeune (SPEC 2.8) : indicateurs par exercice, pas de score total.
+   --------------------------------------------------------------------- */
+function el(balise, classe, texte) {
+  const e = document.createElement(balise);
+  if (classe) e.className = classe;
+  if (texte !== undefined) e.textContent = texte;
+  return e;
+}
+
+function pourcent(n) {
+  return n === null ? "—" : `${Math.round(n)} %`;
+}
+
+function carteSerie(nom) {
+  const ind = indicateursSerie(bilan.parties[nom]);
+  const carte = el("div", "carte carte-retour");
+  carte.appendChild(el("h2", null, NOMS_PARTIES[nom]));
+  const jauge = el("div", "jauge");
+  const rempli = el("div", "jauge-rempli");
+  rempli.style.width = `${ind.reussite_pct || 0}%`;
+  jauge.appendChild(rempli);
+  carte.appendChild(jauge);
+  carte.appendChild(el("p", "jauge-valeur", `Réussite : ${pourcent(ind.reussite_pct)}`));
+  const details = el("p", "details");
+  details.textContent =
+    `Ratés : ${ind.rates} · Passés : ${ind.passes}` +
+    (ind.temps_moyen_s !== null ? ` · Temps moyen : ${uneDecimale(ind.temps_moyen_s)} s` : "");
+  carte.appendChild(details);
+  return carte;
+}
+
+function carteCopie() {
+  const ind = indicateursCopie(bilan.parties.copie);
+  const carte = el("div", "carte carte-retour");
+  carte.appendChild(el("h2", null, "Vitesse de frappe"));
+  if (!ind) return carte;
+  const vitesse = ind.vitesse_mots_min;
+  const cible = repereVitesse(bilan.patient.classe);
+  const regle = el("div", "regle");
+  const piste = el("div", "regle-piste");
+  const rempli = el("div", "regle-rempli");
+  // Échelle : la cible au bout de la règle ; sans cible, la règle est pleine.
+  const part = cible ? Math.min(1, (vitesse || 0) / cible) : 1;
+  rempli.style.width = `${part * 100}%`;
+  piste.appendChild(rempli);
+  const bulle = el("div", "regle-bulle", `${uneDecimale(vitesse)}`);
+  bulle.style.left = `${part * 100}%`;
+  regle.appendChild(bulle);
+  regle.appendChild(piste);
+  if (cible) {
+    const etoile = el("div", "regle-etoile");
+    etoile.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l3.1 6.4 7 1-5.1 4.9 1.2 7-6.2-3.3-6.2 3.3 1.2-7L1.9 9.2l7-1z"/></svg><span>${uneDecimale(cible)}</span>`;
+    regle.appendChild(etoile);
+  }
+  carte.appendChild(regle);
+  carte.appendChild(el("p", "jauge-valeur", `${uneDecimale(vitesse)} mots par minute`));
+  carte.appendChild(
+    el("p", "details", cible
+      ? `Vitesse à atteindre en ${bilan.patient.classe} : ${uneDecimale(cible)} mots par minute`
+      : "")
+  );
+  carte.appendChild(
+    el("p", "details",
+      `Texte recopié : ${pourcent(ind.avancement_pct)} · Précision : ${pourcent(ind.precision_pct)} · Effacements : ${ind.effacements}`)
+  );
+  return carte;
+}
+
+function afficherRetour() {
+  const zone = $("retour");
+  zone.innerHTML = "";
+  for (const nom of ["accents", "ponctuation", "chiffres", "signes"]) zone.appendChild(carteSerie(nom));
+  zone.appendChild(carteCopie());
 }
 
 function nomFichier() {
