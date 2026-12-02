@@ -1,7 +1,7 @@
 "use strict";
 
 /* =====================================================================
-   Indicateurs de l'évaluation du clavier (SPEC 2.7 et 2.8).
+   Indicateurs de l'évaluation du clavier (SPEC 2.7, 2.8 et 3.1).
    Fichier commun à l'outil patient (retour au jeune) et à l'outil
    ergothérapeute.
    ===================================================================== */
@@ -10,17 +10,23 @@
 // du CM2 : on attend le BHK Ado, sans valeurs provisoires.
 const REPERES_VITESSE = { CP: 2.0, CE1: 4.8, CE2: 6.8, CM1: 9.0, CM2: 9.2 };
 
+// Seuil d'arrêt pendant la copie (proposé, à valider : SPEC 3.1).
+const SEUIL_PAUSE_S = 2;
+
 function repereVitesse(classe) {
   return Object.prototype.hasOwnProperty.call(REPERES_VITESSE, classe) ? REPERES_VITESSE[classe] : null;
 }
 
-// Indicateurs d'une série (accents, ponctuation, signes) ou de la chasse-taupe.
+/* ---------------------------------------------------------------------
+   Séries (accents, ponctuation, signes) et chasse-taupe
+   --------------------------------------------------------------------- */
 function indicateursSerie(partie) {
   const items = (partie && partie.items) || [];
   const total = items.length;
   const justes = items.filter((i) => i.juste).length;
   const passes = items.filter((i) => i.passe).length;
   const rates = items.filter((i) => !i.juste && !i.passe).length;
+  const variantes = items.filter((i) => i.variante_typo).length;
   const repondus = items.filter((i) => !i.passe);
   const tempsMoyen = repondus.length
     ? repondus.reduce((s, i) => s + i.temps_ms, 0) / repondus.length / 1000
@@ -30,51 +36,174 @@ function indicateursSerie(partie) {
     justes,
     passes,
     rates,
+    variantes,
     reussite_pct: total ? (justes / total) * 100 : null,
     temps_moyen_s: tempsMoyen,
   };
 }
 
-// Distance d'édition (insertions, suppressions, substitutions) entre deux textes.
-function distanceEdition(a, b) {
-  const A = Array.from(a), B = Array.from(b);
-  let prec = Array.from({ length: B.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= A.length; i++) {
-    const cour = [i];
-    for (let j = 1; j <= B.length; j++) {
-      cour[j] = Math.min(prec[j] + 1, cour[j - 1] + 1, prec[j - 1] + (A[i - 1] === B[j - 1] ? 0 : 1));
+/* ---------------------------------------------------------------------
+   Alignement du texte tapé sur le texte modèle
+   Le début du texte tapé est aligné sur le début du modèle ; la fin du
+   modèle non atteinte n'est pas comptée comme oubli.
+   Opérations : "eq" (juste), "sub" (substitution), "ins" (caractère en
+   trop), "del" (caractère du modèle oublié).
+   --------------------------------------------------------------------- */
+function aligner(tape, modele) {
+  const T = Array.from(tape), M = Array.from(modele);
+  const n = T.length, m = M.length;
+  const L = m + 1;
+  const D = new Int32Array((n + 1) * L);
+  for (let j = 0; j <= m; j++) D[j] = j;
+  for (let i = 1; i <= n; i++) {
+    D[i * L] = i;
+    for (let j = 1; j <= m; j++) {
+      const sub = D[(i - 1) * L + j - 1] + (T[i - 1] === M[j - 1] ? 0 : 1);
+      const ins = D[(i - 1) * L + j] + 1;
+      const del = D[i * L + j - 1] + 1;
+      D[i * L + j] = Math.min(sub, ins, del);
     }
-    prec = cour;
   }
-  return prec[B.length];
+  // Fin libre côté modèle : on garde la meilleure position atteinte.
+  let jFin = 0;
+  for (let j = 1; j <= m; j++) if (D[n * L + j] < D[n * L + jFin]) jFin = j;
+  const ops = [];
+  let i = n, j = jFin;
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && D[i * L + j] === D[(i - 1) * L + j - 1] + (T[i - 1] === M[j - 1] ? 0 : 1)) {
+      ops.push({ op: T[i - 1] === M[j - 1] ? "eq" : "sub", t: T[i - 1], m: M[j - 1] });
+      i--; j--;
+    } else if (i > 0 && D[i * L + j] === D[(i - 1) * L + j] + 1) {
+      ops.push({ op: "ins", t: T[i - 1] });
+      i--;
+    } else {
+      ops.push({ op: "del", m: M[j - 1] });
+      j--;
+    }
+  }
+  ops.reverse();
+  return { ops, position_modele: jFin, longueur_modele: m };
 }
 
+const sansAccent = (c) => c.normalize("NFD").replace(/[̀-ͯ]/g, "");
+const estPonctuation = (c) => /[.,;:!?'"’“”«»()\-–—…]/.test(c);
+const estEspace = (c) => /\s/.test(c);
+
+// Classe une erreur : accent, majuscule, ponctuation, espace ou lettre.
+function typeErreur(o) {
+  if (o.op === "sub") {
+    if (sansAccent(o.t) === sansAccent(o.m) && o.t.toLowerCase() === o.m.toLowerCase()) return "accent";
+    if (sansAccent(o.t).toLowerCase() === sansAccent(o.m).toLowerCase()) {
+      return o.t.toLowerCase() === o.m.toLowerCase() ? "majuscule" : "accent";
+    }
+    if (estPonctuation(o.t) || estPonctuation(o.m)) return "ponctuation";
+    if (estEspace(o.t) || estEspace(o.m)) return "espace";
+    return "lettre";
+  }
+  const c = o.op === "ins" ? o.t : o.m;
+  if (estEspace(c)) return "espace";
+  if (estPonctuation(c)) return "ponctuation";
+  return "lettre";
+}
+
+/* ---------------------------------------------------------------------
+   Rejouer les frappes pour suivre le texte dans le temps
+   --------------------------------------------------------------------- */
 function compterHorsEspaces(texte) {
   return Array.from((texte || "").replace(/\s/g, "")).length;
 }
 
-// Indicateurs de la copie.
+function rejouerFrappes(frappes) {
+  let texte = "";
+  const points = [{ t_s: 0, caracteres: 0 }];
+  for (const f of frappes || []) {
+    texte = texte.slice(0, f.pos) + f.ajout + texte.slice(f.pos + f.suppr);
+    points.push({ t_s: f.t_ms / 1000, caracteres: compterHorsEspaces(texte) });
+  }
+  return points;
+}
+
+// Vitesse (mots/min) minute par minute ; la dernière minute peut être partielle.
+function vitesseParMinute(points, duree_s) {
+  if (!duree_s) return [];
+  const caracteresA = (t) => {
+    let c = 0;
+    for (const p of points) {
+      if (p.t_s <= t) c = p.caracteres;
+      else break;
+    }
+    return c;
+  };
+  const res = [];
+  for (let debut = 0; debut < duree_s - 1e-9; debut += 60) {
+    const fin = Math.min(debut + 60, duree_s);
+    const nb = caracteresA(fin) - caracteresA(debut);
+    res.push({ minute: res.length + 1, duree_s: fin - debut, vitesse: nb / 5 / ((fin - debut) / 60) });
+  }
+  return res;
+}
+
+/* ---------------------------------------------------------------------
+   Copie
+   --------------------------------------------------------------------- */
 function indicateursCopie(partie) {
   if (!partie || partie.texte_final === undefined) return null;
-  const tape = (partie.texte_final || "").trimEnd();
+  const tape = (partie.texte_final || "").replace(/\s+$/, "");
   const modele = partie.texte_modele || "";
-  const nTape = Array.from(tape).length;
-  const nModele = Array.from(modele).length;
-  // Précision : texte tapé comparé au début du modèle de même longueur.
-  const debutModele = Array.from(modele).slice(0, nTape).join("");
-  const precision = nTape ? Math.max(0, 1 - distanceEdition(tape, debutModele) / nTape) * 100 : null;
-  const effacements = (partie.frappes || []).filter((f) => f.suppr > 0 && f.ajout === "").length;
-  let vitesse = partie.vitesse_mots_min;
-  if (vitesse === undefined && partie.duree_s > 0) {
-    vitesse = compterHorsEspaces(partie.texte_final) / 5 / (partie.duree_s / 60);
+  const al = aligner(tape, modele);
+  const erreurs = { lettre: 0, accent: 0, majuscule: 0, ponctuation: 0, espace: 0 };
+  let justes = 0, justesHorsEspaces = 0, oublis = 0, ajouts = 0, substitutions = 0;
+  for (const o of al.ops) {
+    if (o.op === "eq") {
+      justes++;
+      if (!estEspace(o.t)) justesHorsEspaces++;
+      continue;
+    }
+    erreurs[typeErreur(o)]++;
+    if (o.op === "del") oublis++;
+    else if (o.op === "ins") ajouts++;
+    else substitutions++;
   }
+  const nTape = Array.from(tape).length;
+  const duree = partie.duree_s;
+  let vitesse = partie.vitesse_mots_min;
+  if ((vitesse === undefined || vitesse === null) && duree > 0) {
+    vitesse = compterHorsEspaces(partie.texte_final) / 5 / (duree / 60);
+  }
+  const frappes = partie.frappes || [];
+  // Pauses : intervalles entre deux frappes supérieurs au seuil.
+  let pauses = 0, tempsPauses = 0;
+  for (let k = 1; k < frappes.length; k++) {
+    const ecart = (frappes[k].t_ms - frappes[k - 1].t_ms) / 1000;
+    if (ecart > SEUIL_PAUSE_S) {
+      pauses++;
+      tempsPauses += ecart;
+    }
+  }
+  const points = rejouerFrappes(frappes);
   return {
-    vitesse_mots_min: vitesse === undefined ? null : vitesse,
-    duree_s: partie.duree_s ?? null,
+    vitesse_mots_min: vitesse ?? null,
+    vitesse_nette_mots_min: duree > 0 ? justesHorsEspaces / 5 / (duree / 60) : null,
+    duree_s: duree ?? null,
     arret: partie.arret || null,
-    avancement_pct: nModele ? Math.min(100, (nTape / nModele) * 100) : null,
-    precision_pct: precision,
-    effacements,
+    caracteres_tapes: nTape,
+    caracteres_hors_espaces: compterHorsEspaces(partie.texte_final),
+    avancement_pct: al.longueur_modele ? (al.position_modele / al.longueur_modele) * 100 : null,
+    precision_pct: nTape ? (justes / nTape) * 100 : null,
+    erreurs,
+    erreurs_total: oublis + ajouts + substitutions,
+    oublis,
+    ajouts,
+    substitutions,
+    effacements: frappes.filter((f) => f.suppr > 0 && f.ajout === "").length,
+    caracteres_effaces: frappes.filter((f) => f.ajout === "").reduce((s, f) => s + f.suppr, 0),
+    suggestions: frappes.filter((f) => Array.from(f.ajout).length > 1).length,
+    pauses,
+    temps_pauses_s: tempsPauses,
+    seuil_pause_s: SEUIL_PAUSE_S,
+    progression: points,
+    par_minute: vitesseParMinute(points, duree),
+    alignement: al.ops,
   };
 }
 

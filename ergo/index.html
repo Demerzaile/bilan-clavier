@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Analyse clavier</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icones/icone-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Analyse clavier">
+  <meta name="theme-color" content="#0f766e">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="page">
+    <header class="entete">
+      <h1>Analyse des bilans clavier</h1>
+      <label class="bouton" for="fichiers">Charger des fichiers</label>
+      <input id="fichiers" type="file" accept=".json,application/json" multiple hidden>
+    </header>
+    <p id="message" class="message"></p>
+
+    <section id="vide" class="carte">
+      <p>Charge un ou plusieurs fichiers <code>.json</code> produits par l'outil patient
+        (depuis l'app « Fichiers », après réception par AirDrop ou par mail).</p>
+      <p class="aide">Les fichiers sont lus sur cet iPad uniquement. Rien n'est conservé à la fermeture de l'app.</p>
+    </section>
+
+    <section id="liste" class="carte cache">
+      <h2>Bilans chargés</h2>
+      <div id="alerte-patients" class="alerte cache"></div>
+      <div class="table-defile"><table id="table-liste"></table></div>
+    </section>
+
+    <section id="evolution" class="cache">
+      <h2 class="titre-section">Évolution</h2>
+      <div class="grille">
+        <div class="carte bloc" data-export="evolution-vitesse">
+          <h3>Vitesse de copie (mots/min)</h3>
+          <div class="graphe"><canvas id="g-evol-vitesse"></canvas></div>
+        </div>
+        <div class="carte bloc" data-export="evolution-reussite">
+          <h3>Réussite par exercice (%)</h3>
+          <div class="graphe"><canvas id="g-evol-reussite"></canvas></div>
+        </div>
+      </div>
+      <div class="carte bloc" data-export="evolution-tableau">
+        <h3>Synthèse par bilan</h3>
+        <div class="table-defile"><table id="t-evolution"></table></div>
+      </div>
+    </section>
+
+    <section id="detail" class="cache">
+      <div class="entete-detail">
+        <h2 class="titre-section">Détail du bilan</h2>
+        <select id="choix-bilan" aria-label="Bilan affiché"></select>
+      </div>
+
+      <div class="carte bloc" data-export="identite">
+        <h3>Informations</h3>
+        <div class="table-defile"><table id="t-identite"></table></div>
+      </div>
+
+      <div class="grille">
+        <div class="carte bloc" data-export="series-tableau">
+          <h3>Accents, ponctuation, chiffres, signes</h3>
+          <div class="table-defile"><table id="t-series"></table></div>
+        </div>
+        <div class="carte bloc" data-export="series-graphe">
+          <h3>Réussite par exercice (%)</h3>
+          <div class="graphe"><canvas id="g-series"></canvas></div>
+        </div>
+      </div>
+
+      <div class="carte bloc" data-export="items">
+        <h3>Réponses item par item</h3>
+        <div class="table-defile"><table id="t-items"></table></div>
+      </div>
+
+      <h2 class="titre-section">Copie</h2>
+      <div class="grille">
+        <div class="carte bloc" data-export="copie-tableau">
+          <h3>Indicateurs</h3>
+          <div class="table-defile"><table id="t-copie"></table></div>
+        </div>
+        <div class="carte bloc" data-export="copie-vitesse">
+          <h3>Vitesse et repère de la classe</h3>
+          <div class="graphe"><canvas id="g-copie-vitesse"></canvas></div>
+        </div>
+        <div class="carte bloc" data-export="copie-progression">
+          <h3>Progression (caractères hors espaces)</h3>
+          <div class="graphe"><canvas id="g-progression"></canvas></div>
+        </div>
+        <div class="carte bloc" data-export="copie-minutes">
+          <h3>Vitesse minute par minute (mots/min)</h3>
+          <div class="graphe"><canvas id="g-minutes"></canvas></div>
+        </div>
+      </div>
+      <div class="carte">
+        <h3>Texte tapé</h3>
+        <p class="aide legende">
+          <span class="err-sub">substitution</span>
+          <span class="err-ins">en trop</span>
+          <span class="err-del">oublié</span>
+          (touche une erreur pour voir le caractère attendu)
+        </p>
+        <div id="texte-aligne" class="texte-aligne"></div>
+      </div>
+    </section>
+
+    <p class="version">Version <span id="version"></span></p>
+  </main>
+
+  <script src="lib/chart.umd.js"></script>
+  <script src="../commun/indicateurs.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
