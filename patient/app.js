@@ -5,7 +5,7 @@
    Spécification : Bilan_iPad/SPEC.md
    ===================================================================== */
 
-const VERSION_APP = "0.2.1";
+const VERSION_APP = "0.2.2";
 const FORMAT = "bilan-clavier";
 const VERSION_FORMAT = 1;
 const CLE_STOCKAGE = "bilan-clavier-en-cours";
@@ -286,6 +286,19 @@ function focaliser(champ) {
   champ.value = "";
   champ.focus({ preventScroll: true });
 }
+
+// Un appui n'importe où sur l'écran (sauf un bouton) remet le curseur dans la
+// zone de frappe : sinon, après un clic sur une taupe ou sur le terrain, le
+// clavier n'est plus écouté.
+function garderFocus(idEcran, champ) {
+  $(idEcran).addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button") || e.target === champ) return;
+    e.preventDefault();
+    champ.focus({ preventScroll: true });
+  });
+}
+garderFocus("ecran-serie", $("serie-saisie"));
+garderFocus("ecran-taupe", $("taupe-saisie"));
 
 function reponseItem(attendu, tape, debutMs) {
   const variante = VARIANTES[tape] === attendu;
