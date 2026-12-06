@@ -5,7 +5,7 @@
    Spécification : Bilan_iPad/SPEC.md
    ===================================================================== */
 
-const VERSION_APP = "0.2.2";
+const VERSION_APP = "0.3.0";
 const FORMAT = "bilan-clavier";
 const VERSION_FORMAT = 1;
 const CLE_STOCKAGE = "bilan-clavier-en-cours";
@@ -32,8 +32,38 @@ const CHIFFRES_TROUS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
 // en attendant la décision de les accepter ou non (SPEC 4.2).
 const VARIANTES = { "’": "'", "‘": "'", "“": "\"", "”": "\"", "«": "\"", "»": "\"" };
 
+// Consigne dite par la mascotte avant chaque partie (écran de transition).
+const CONSIGNES = {
+  accents: "Une lettre va apparaître. Tape la même sur le clavier !",
+  ponctuation: "Un signe de ponctuation va apparaître. Tape le même sur le clavier !",
+  chiffres: "Des taupes vont sortir de leurs trous. Tape le chiffre du trou pour les attraper !",
+  signes: "Un signe va apparaître. Tape le même sur le clavier !",
+  copie: "Choisis un texte, puis recopie-le sur le clavier.",
+};
+
 const $ = (id) => document.getElementById(id);
 document.querySelectorAll(".num-version").forEach((e) => (e.textContent = VERSION_APP));
+
+// Mascotte : une taupe debout qui fait coucou.
+const SVG_MASCOTTE = `
+<svg viewBox="0 0 120 145" aria-hidden="true">
+  <ellipse cx="42" cy="138" rx="15" ry="6" fill="#e8a27c"/>
+  <ellipse cx="78" cy="138" rx="15" ry="6" fill="#e8a27c"/>
+  <circle cx="26" cy="44" r="10" fill="#6b4a2b"/><circle cx="94" cy="44" r="10" fill="#6b4a2b"/>
+  <circle cx="26" cy="44" r="5" fill="#c89f74"/><circle cx="94" cy="44" r="5" fill="#c89f74"/>
+  <ellipse cx="60" cy="88" rx="44" ry="50" fill="#6b4a2b"/>
+  <ellipse cx="60" cy="104" rx="27" ry="30" fill="#c89f74"/>
+  <ellipse cx="18" cy="100" rx="9" ry="13" fill="#e8a27c" transform="rotate(25 18 100)"/>
+  <ellipse cx="104" cy="62" rx="9" ry="13" fill="#e8a27c" transform="rotate(-30 104 62)"/>
+  <circle cx="45" cy="62" r="9" fill="#fff"/><circle cx="75" cy="62" r="9" fill="#fff"/>
+  <circle cx="46" cy="63" r="4.5" fill="#111"/><circle cx="74" cy="63" r="4.5" fill="#111"/>
+  <circle cx="47.5" cy="61" r="1.5" fill="#fff"/><circle cx="75.5" cy="61" r="1.5" fill="#fff"/>
+  <circle cx="34" cy="78" r="5" fill="#f9a8d4" opacity=".7"/><circle cx="86" cy="78" r="5" fill="#f9a8d4" opacity=".7"/>
+  <ellipse cx="60" cy="76" rx="9" ry="7" fill="#e56b8a"/>
+  <path d="M52 85 Q60 92 68 85" stroke="#3f2a14" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <rect x="56.5" y="86.5" width="7" height="6" rx="1.5" fill="#fff"/>
+</svg>`;
+document.querySelectorAll(".mascotte").forEach((e) => (e.innerHTML = SVG_MASCOTTE));
 
 /* ---------------------------------------------------------------------
    État et sauvegarde automatique
@@ -221,6 +251,15 @@ function ouvrirTransition() {
   const rang = PARTIES.indexOf(suite) + 1;
   $("transition-etape").textContent = `Partie ${rang} sur ${PARTIES.length}`;
   $("transition-titre").textContent = NOMS_PARTIES[suite];
+  $("transition-consigne").textContent = CONSIGNES[suite];
+  // Chemin des parties : faites (soleil), en cours (vert), à venir (blanc).
+  const chemin = $("transition-chemin");
+  chemin.innerHTML = "";
+  PARTIES.forEach((p, i) => {
+    const etat = p === suite ? "actuel" : bilan.parties[p].statut === "a_faire" ? "" : "fait";
+    if (i > 0) chemin.appendChild(el("span", `trait ${etat === "fait" || etat === "actuel" ? "fait" : ""}`));
+    chemin.appendChild(el("span", `pas ${etat}`, etat === "fait" ? "★" : String(i + 1)));
+  });
   // La pause est proposée entre deux parties, pas avant la première.
   const dejaCommence = PARTIES.some((p) => bilan.parties[p].statut !== "a_faire");
   $("btn-pause").classList.toggle("cache", !dejaCommence);
@@ -335,8 +374,16 @@ function demarrerSerie(nom) {
 
 function afficherItem() {
   const liste = SERIES[serie.nom];
-  $("serie-cible").textContent = liste[serie.index];
-  $("serie-progression").textContent = `${serie.index + 1} / ${liste.length}`;
+  const cible = $("serie-cible");
+  cible.textContent = liste[serie.index];
+  cible.classList.remove("nouveau");
+  void cible.offsetWidth; // relance la petite animation d'apparition
+  cible.classList.add("nouveau");
+  $("serie-consigne").textContent =
+    serie.nom === "accents" ? "Tape cette lettre sur le clavier !" : "Tape ce signe sur le clavier !";
+  const points = $("serie-points");
+  points.innerHTML = "";
+  liste.forEach((_, i) => points.appendChild(el("i", i < serie.index ? "fait" : i === serie.index ? "actuel" : "")));
   serie.debut = performance.now();
 }
 
@@ -376,18 +423,71 @@ const SVG_TAUPE = `
   <circle cx="18" cy="30" r="8" fill="#6b4a2b"/><circle cx="82" cy="30" r="8" fill="#6b4a2b"/>
 </svg>`;
 
+// Marteau vu de profil, en position de frappe : la tête (à gauche) frappe par
+// sa face du bas ; il pivote autour du bout du manche (à droite).
+const SVG_MARTEAU = `
+<svg viewBox="0 0 100 100" aria-hidden="true">
+  <rect x="24" y="45" width="74" height="10" rx="5" fill="#b7793a" stroke="#6b4218" stroke-width="2"/>
+  <rect x="80" y="44" width="18" height="12" rx="4" fill="#6b4218"/>
+  <rect x="2" y="22" width="30" height="54" rx="8" fill="#ef4444" stroke="#991b1b" stroke-width="2.5"/>
+  <rect x="7" y="27" width="8" height="40" rx="4" fill="#fca5a5"/>
+</svg>`;
+
+// Position, dans le carré du marteau, du milieu de la face qui frappe.
+const MARTEAU_IMPACT_X = 0.17;
+const MARTEAU_IMPACT_Y = 0.76;
+const MARTEAU_DELAI_IMPACT = 230; // ms, à accorder avec l'animation « coup » du CSS
+
 const taupe = { ordre: [], index: 0, debut: 0, active: false };
 
 function construireTerrain() {
-  const terrain = $("terrain");
-  terrain.innerHTML = "";
+  const rangee = $("rangee");
+  rangee.innerHTML = "";
   for (const c of CHIFFRES_TROUS) {
     const trou = document.createElement("div");
     trou.className = "trou";
     trou.dataset.chiffre = c;
-    trou.innerHTML = `<div class="fosse"><div class="taupe">${SVG_TAUPE}</div></div><div class="chiffre">${c}</div>`;
-    terrain.appendChild(trou);
+    trou.innerHTML =
+      `<div class="fosse"><div class="taupe">${SVG_TAUPE}</div></div>` +
+      `<div class="choc"><span>★</span><span>★</span><span>★</span></div>` +
+      `<div class="nuage"><i></i><i></i><i></i></div>` +
+      `<div class="chiffre">${c}</div>`;
+    rangee.appendChild(trou);
   }
+  $("marteau").querySelector(".bras").innerHTML = SVG_MARTEAU;
+}
+
+function trouDe(chiffre) {
+  return document.querySelector(`#rangee .trou[data-chiffre="${chiffre}"]`);
+}
+
+// Fait apparaître le marteau au-dessus du trou du chiffre tapé et l'abat ;
+// surImpact est appelé au moment où il touche.
+function frapper(chiffre, surImpact) {
+  const terrain = $("terrain");
+  const marteau = $("marteau");
+  const trou = trouDe(chiffre);
+  const rT = terrain.getBoundingClientRect();
+  const fosse = trou.querySelector(".fosse").getBoundingClientRect();
+  const largeur = fosse.width * 1.5;
+  const cx = fosse.left - rT.left + fosse.width / 2;
+  // Point d'impact : la tête de la taupe si elle est sortie, sinon l'entrée du trou.
+  const corps = trou.classList.contains("sortie") ? trou.querySelector(".taupe").getBoundingClientRect() : null;
+  const impactY = corps ? corps.top - rT.top + corps.height * 0.12 : fosse.bottom - rT.top - fosse.height * 0.22;
+  // Sur la moitié droite, le marteau est retourné pour ne pas sortir de l'écran.
+  const miroir = CHIFFRES_TROUS.indexOf(chiffre) >= CHIFFRES_TROUS.length / 2;
+  marteau.classList.toggle("miroir", miroir);
+  marteau.style.width = marteau.style.height = `${largeur}px`;
+  marteau.style.left = `${cx - (miroir ? 1 - MARTEAU_IMPACT_X : MARTEAU_IMPACT_X) * largeur}px`;
+  marteau.style.top = `${impactY - MARTEAU_IMPACT_Y * largeur}px`;
+  marteau.classList.remove("frappe");
+  void marteau.offsetWidth; // relance l'animation si on frappe deux fois de suite
+  marteau.classList.add("frappe");
+  setTimeout(surImpact, MARTEAU_DELAI_IMPACT);
+}
+
+function rentrerTaupes() {
+  document.querySelectorAll("#rangee .trou").forEach((t) => t.classList.remove("sortie"));
 }
 
 function melanger(liste) {
@@ -413,34 +513,60 @@ function demarrerTaupe() {
 
 function sortirTaupe() {
   const c = taupe.ordre[taupe.index];
-  document.querySelectorAll(".trou").forEach((t) => t.classList.toggle("sortie", t.dataset.chiffre === c));
-  $("taupe-progression").textContent = `${taupe.index + 1} / ${taupe.ordre.length}`;
+  document.querySelectorAll("#rangee .trou").forEach((t) => {
+    t.classList.remove("touchee", "poussiere");
+    t.classList.toggle("sortie", t.dataset.chiffre === c);
+  });
+  $("taupe-progression").textContent = `Taupe ${taupe.index + 1} sur ${taupe.ordre.length}`;
   taupe.debut = performance.now();
   taupe.active = true;
 }
 
-function enregistrerTaupe(reponse) {
+// La réponse est enregistrée tout de suite (le temps de réponse ne compte pas
+// l'animation) ; la taupe suivante sort une fois l'animation finie.
+function enregistrerTaupe(reponse, delaiSuite) {
   taupe.active = false;
   bilan.parties.chiffres.items.push(reponse);
   sauver();
-  document.querySelectorAll(".trou").forEach((t) => t.classList.remove("sortie"));
   taupe.index += 1;
-  if (taupe.index >= taupe.ordre.length) {
-    $("taupe-saisie").blur();
-    setTimeout(() => finirPartie("chiffres"), 300);
-  } else {
-    setTimeout(sortirTaupe, 350);
-  }
+  setTimeout(() => {
+    if (taupe.index >= taupe.ordre.length) {
+      rentrerTaupes();
+      $("taupe-saisie").blur();
+      setTimeout(() => finirPartie("chiffres"), 400);
+    } else {
+      sortirTaupe();
+    }
+  }, delaiSuite);
 }
 
 brancherCapture($("taupe-saisie"), (tape) => {
   if (!taupe.active || $("ecran-taupe").classList.contains("cache")) return;
-  enregistrerTaupe(reponseItem(taupe.ordre[taupe.index], tape, taupe.debut));
+  const attendu = taupe.ordre[taupe.index];
+  enregistrerTaupe(reponseItem(attendu, tape, taupe.debut), 900);
+  const premier = tape.charAt(0);
+  if (!CHIFFRES_TROUS.includes(premier)) {
+    // Touche qui n'est pas un chiffre : pas de marteau, la taupe repart.
+    rentrerTaupes();
+    return;
+  }
+  frapper(premier, () => {
+    const vise = trouDe(premier);
+    if (premier === attendu && tape === attendu) {
+      vise.classList.remove("sortie");
+      vise.classList.add("touchee");
+    } else {
+      // Mauvais trou : le marteau tape dans le vide et la taupe s'échappe.
+      vise.classList.add("poussiere");
+      rentrerTaupes();
+    }
+  });
 });
 
 $("taupe-passer").addEventListener("click", () => {
   if (!taupe.active) return;
-  enregistrerTaupe(reponsePassee(taupe.ordre[taupe.index], taupe.debut));
+  enregistrerTaupe(reponsePassee(taupe.ordre[taupe.index], taupe.debut), 450);
+  rentrerTaupes();
   focaliser($("taupe-saisie"));
 });
 

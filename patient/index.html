@@ -8,13 +8,14 @@
   <link rel="apple-touch-icon" href="icones/icone-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Éval. clavier">
-  <meta name="theme-color" content="#2563eb">
+  <meta name="theme-color" content="#bae6fd">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
   <!-- Accueil -->
   <section id="ecran-accueil" class="ecran">
+    <div class="mascotte-ligne"><div class="mascotte petite"></div></div>
     <h1>Évaluation du clavier</h1>
     <div id="bilan-existant" class="carte cache">
       <h2 id="existant-titre"></h2>
@@ -66,7 +67,12 @@
   <!-- Transition entre deux parties -->
   <section id="ecran-transition" class="ecran cache">
     <p class="etape" id="transition-etape"></p>
+    <div class="chemin" id="transition-chemin" aria-hidden="true"></div>
     <h1 id="transition-titre"></h1>
+    <div class="mascotte-ligne">
+      <div class="mascotte"></div>
+      <p class="bulle" id="transition-consigne"></p>
+    </div>
     <div class="boutons centre">
       <button id="btn-commencer" class="grand">Commencer</button>
     </div>
@@ -77,25 +83,41 @@
 
   <!-- Séries : accents, ponctuation, signes -->
   <section id="ecran-serie" class="ecran cache">
-    <p class="etape" id="serie-titre"></p>
-    <p class="progression" id="serie-progression"></p>
-    <div class="cible" id="serie-cible"></div>
-    <input id="serie-saisie" class="saisie-item" type="text" autocomplete="off" autocorrect="off"
-           autocapitalize="off" spellcheck="false" aria-label="Zone de frappe">
-    <p class="aide centre">Touche la zone ci-dessus si le clavier n'est pas affiché.</p>
+    <div class="entete-serie">
+      <p class="etape" id="serie-titre"></p>
+      <div class="points" id="serie-points" aria-hidden="true"></div>
+    </div>
+    <div class="zone-cible">
+      <!-- Champ invisible : il garde le clavier de l'iPad ouvert et reçoit les touches. -->
+      <input id="serie-saisie" class="saisie-cachee" type="text" autocomplete="off" autocorrect="off"
+             autocapitalize="off" spellcheck="false" aria-label="Zone de frappe">
+      <div class="cible" id="serie-cible"></div>
+    </div>
+    <div class="mascotte-ligne">
+      <div class="mascotte petite"></div>
+      <p class="bulle" id="serie-consigne"></p>
+    </div>
+    <p class="aide centre">Touche l'écran si le clavier n'est pas affiché.</p>
     <div class="boutons centre">
       <button id="serie-passer" class="secondaire">Passer</button>
     </div>
   </section>
 
   <!-- Chiffres : chasse-taupe -->
-  <section id="ecran-taupe" class="ecran cache">
-    <p class="etape">Chiffres</p>
-    <p class="progression" id="taupe-progression"></p>
-    <div class="terrain" id="terrain"></div>
-    <input id="taupe-saisie" class="saisie-item" type="text" autocomplete="off" autocorrect="off"
-           autocapitalize="off" spellcheck="false" aria-label="Zone de frappe">
-    <p class="aide centre">Touche la zone ci-dessus si le clavier n'est pas affiché.</p>
+  <section id="ecran-taupe" class="ecran ecran-large cache">
+    <div class="entete-taupe">
+      <p class="etape">Chiffres</p>
+      <p class="compteur-taupes" id="taupe-progression"></p>
+    </div>
+    <div class="terrain" id="terrain">
+      <!-- Champ invisible : il garde le clavier de l'iPad ouvert et reçoit les touches. -->
+      <input id="taupe-saisie" class="saisie-cachee" type="text" autocomplete="off" autocorrect="off"
+             autocapitalize="off" spellcheck="false" aria-label="Zone de frappe">
+      <div class="rangee" id="rangee"></div>
+      <div class="marteau" id="marteau"><div class="bras"></div></div>
+    </div>
+    <p class="consigne-taupe">Tape sur le clavier le chiffre du trou où sort la taupe !</p>
+    <p class="aide centre">Touche le pré si le clavier n'est pas affiché.</p>
     <div class="boutons centre">
       <button id="taupe-passer" class="secondaire">Passer</button>
     </div>
@@ -134,7 +156,10 @@
   <!-- Fin -->
   <section id="ecran-fin" class="ecran cache">
     <h1>Évaluation terminée</h1>
-    <p class="centre">Bravo et merci !</p>
+    <div class="mascotte-ligne">
+      <div class="mascotte saute"></div>
+      <p class="bulle">Bravo et merci ! Voici tes résultats.</p>
+    </div>
     <div id="retour" class="retour"></div>
     <div class="carte">
       <div class="boutons centre">
