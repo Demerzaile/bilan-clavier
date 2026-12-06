@@ -5,7 +5,7 @@
    Spécification : Bilan_iPad/SPEC.md
    ===================================================================== */
 
-const VERSION_APP = "0.3.0";
+const VERSION_APP = "0.4.0";
 const FORMAT = "bilan-clavier";
 const VERSION_FORMAT = 1;
 const CLE_STOCKAGE = "bilan-clavier-en-cours";
@@ -27,17 +27,16 @@ const SERIES = {
 };
 const CHIFFRES_TROUS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
 
-// Variantes typographiques produites par la ponctuation intelligente de l'iPad.
-// Elles sont enregistrées comme fausses, mais signalées (champ "variante_typo"),
-// en attendant la décision de les accepter ou non (SPEC 4.2).
-const VARIANTES = { "’": "'", "‘": "'", "“": "\"", "”": "\"", "«": "\"", "»": "\"" };
+// Variantes typographiques produites par la ponctuation intelligente de l'iPad
+// (table VARIANTES_TYPO, dans commun/indicateurs.js) : elles comptent comme
+// justes (décision du 06/12/2026) mais restent signalées (champ "variante_typo").
 
 // Consigne dite par la mascotte avant chaque partie (écran de transition).
 const CONSIGNES = {
-  accents: "Une lettre va apparaître. Tape la même sur le clavier !",
-  ponctuation: "Un signe de ponctuation va apparaître. Tape le même sur le clavier !",
+  accents: "Une lettre va apparaître. Tape la même dans la barre, puis touche Valider !",
+  ponctuation: "Un signe de ponctuation va apparaître. Tape le même dans la barre, puis touche Valider !",
   chiffres: "Des taupes vont sortir de leurs trous. Tape le chiffre du trou pour les attraper !",
-  signes: "Un signe va apparaître. Tape le même sur le clavier !",
+  signes: "Un signe va apparaître. Tape le même dans la barre, puis touche Valider !",
   copie: "Choisis un texte, puis recopie-le sur le clavier.",
 };
 
@@ -340,11 +339,11 @@ garderFocus("ecran-serie", $("serie-saisie"));
 garderFocus("ecran-taupe", $("taupe-saisie"));
 
 function reponseItem(attendu, tape, debutMs) {
-  const variante = VARIANTES[tape] === attendu;
+  const variante = tape !== attendu && VARIANTES_TYPO[tape] === attendu;
   return {
     attendu,
     tape,
-    juste: tape === attendu,
+    juste: tape === attendu || variante,
     variante_typo: variante,
     passe: false,
     temps_ms: Math.round(performance.now() - debutMs),
@@ -357,9 +356,11 @@ function reponsePassee(attendu, debutMs) {
 
 /* ---------------------------------------------------------------------
    Séries : accents, ponctuation, signes (SPEC 2.5.3, 2.5.4, 2.5.6, 2.5.7)
-   Une mauvaise touche fait passer à l'item suivant.
+   Le jeune tape sa réponse dans une barre de saisie, puis la valide (bouton
+   « Valider » ou touche Entrée du clavier). Quelle que soit la réponse,
+   l'item suivant s'affiche ensuite.
    --------------------------------------------------------------------- */
-const serie = { nom: null, index: 0, debut: 0 };
+const serie = { nom: null, index: 0, debut: 0, corrections: 0, longueurBarre: 0 };
 
 function demarrerSerie(nom) {
   serie.nom = nom;
@@ -380,7 +381,12 @@ function afficherItem() {
   void cible.offsetWidth; // relance la petite animation d'apparition
   cible.classList.add("nouveau");
   $("serie-consigne").textContent =
-    serie.nom === "accents" ? "Tape cette lettre sur le clavier !" : "Tape ce signe sur le clavier !";
+    (serie.nom === "accents" ? "Tape cette lettre" : "Tape ce signe") + ", puis touche Valider !";
+  // Nouvel item : barre vide, compteur d'effacements remis à zéro.
+  $("serie-saisie").value = "";
+  $("serie-valider").disabled = true;
+  serie.corrections = 0;
+  serie.longueurBarre = 0;
   const points = $("serie-points");
   points.innerHTML = "";
   liste.forEach((_, i) => points.appendChild(el("i", i < serie.index ? "fait" : i === serie.index ? "actuel" : "")));
@@ -399,15 +405,45 @@ function enregistrerItem(reponse) {
   }
 }
 
-brancherCapture($("serie-saisie"), (tape) => {
+const barre = $("serie-saisie");
+
+// Suivi de la barre : le bouton Valider n'est actif que s'il y a une réponse, et
+// chaque effacement avant validation est compté (champ "corrections").
+barre.addEventListener("input", () => {
+  if (barre.value.length < serie.longueurBarre) serie.corrections += 1;
+  serie.longueurBarre = barre.value.length;
+  $("serie-valider").disabled = barre.value.trim() === "";
+});
+
+function validerSerie() {
   if (!serie.nom || $("ecran-serie").classList.contains("cache")) return;
-  enregistrerItem(reponseItem(SERIES[serie.nom][serie.index], tape, serie.debut));
+  const tape = barre.value.trim(); // espaces autour ignorés
+  if (tape === "") return;
+  const reponse = reponseItem(SERIES[serie.nom][serie.index], tape, serie.debut);
+  reponse.corrections = serie.corrections;
+  enregistrerItem(reponse);
+  if (!$("ecran-serie").classList.contains("cache")) barre.focus({ preventScroll: true });
+}
+
+$("serie-valider").addEventListener("click", validerSerie);
+barre.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    validerSerie();
+  }
 });
 
 $("serie-passer").addEventListener("click", () => {
-  enregistrerItem(reponsePassee(SERIES[serie.nom][serie.index], serie.debut));
-  if (!$("ecran-serie").classList.contains("cache")) focaliser($("serie-saisie"));
+  const reponse = reponsePassee(SERIES[serie.nom][serie.index], serie.debut);
+  reponse.corrections = serie.corrections;
+  enregistrerItem(reponse);
+  if (!$("ecran-serie").classList.contains("cache")) barre.focus({ preventScroll: true });
 });
+
+// Les boutons ne volent pas le focus à la barre : sur iPad, le clavier reste ouvert.
+for (const id of ["serie-valider", "serie-passer"]) {
+  $(id).addEventListener("pointerdown", (e) => e.preventDefault());
+}
 
 /* ---------------------------------------------------------------------
    Chiffres : chasse-taupe (SPEC 2.5.5, 2.5.7)
@@ -514,7 +550,7 @@ function demarrerTaupe() {
 function sortirTaupe() {
   const c = taupe.ordre[taupe.index];
   document.querySelectorAll("#rangee .trou").forEach((t) => {
-    t.classList.remove("touchee", "poussiere");
+    t.classList.remove("touchee", "poussiere", "rate");
     t.classList.toggle("sortie", t.dataset.chiffre === c);
   });
   $("taupe-progression").textContent = `Taupe ${taupe.index + 1} sur ${taupe.ordre.length}`;
@@ -545,9 +581,16 @@ brancherCapture($("taupe-saisie"), (tape) => {
   const attendu = taupe.ordre[taupe.index];
   enregistrerTaupe(reponseItem(attendu, tape, taupe.debut), 900);
   const premier = tape.charAt(0);
+  // Taupe non touchée (mauvaise touche) : signal discret. La taupe reste sortie et
+  // secoue la tête (« non »), puis redescend. Aucune couleur d'alerte.
+  const manque = () => {
+    const sortie = trouDe(attendu);
+    sortie.classList.add("rate");
+    setTimeout(() => sortie.classList.remove("sortie"), 480);
+  };
   if (!CHIFFRES_TROUS.includes(premier)) {
-    // Touche qui n'est pas un chiffre : pas de marteau, la taupe repart.
-    rentrerTaupes();
+    // Touche qui n'est pas un chiffre : pas de marteau, la taupe secoue la tête.
+    manque();
     return;
   }
   frapper(premier, () => {
@@ -556,9 +599,9 @@ brancherCapture($("taupe-saisie"), (tape) => {
       vise.classList.remove("sortie");
       vise.classList.add("touchee");
     } else {
-      // Mauvais trou : le marteau tape dans le vide et la taupe s'échappe.
+      // Mauvais trou : le marteau tape dans le vide (petit nuage de terre).
       vise.classList.add("poussiere");
-      rentrerTaupes();
+      manque();
     }
   });
 });
@@ -760,7 +803,7 @@ function carteCopie() {
   carte.appendChild(el("p", "jauge-valeur", `${uneDecimale(vitesse)} mots par minute`));
   carte.appendChild(
     el("p", "details", cible
-      ? `Vitesse à atteindre en ${bilan.patient.classe} : ${uneDecimale(cible)} mots par minute`
+      ? `Vitesse à atteindre ${bilan.patient.classe === "Supérieur" ? "dans le supérieur" : "en " + bilan.patient.classe} : ${uneDecimale(cible)} mots par minute`
       : "")
   );
   carte.appendChild(
@@ -795,8 +838,8 @@ async function partagerDonnees(zoneMessage) {
       await navigator.share({ files: [fichier], title: fichier.name });
       zoneMessage.textContent = "Fichier envoyé au menu de partage. Vérifie qu'il est bien arrivé.";
     } catch (err) {
-      zoneMessage.textContent =
-        err.name === "AbortError" ? "Partage annulé." : "Le partage a échoué : " + err.message;
+      // Menu de partage fermé sans choix : aucun message. Seul un vrai échec est signalé.
+      zoneMessage.textContent = err.name === "AbortError" ? "" : "Le partage a échoué : " + err.message;
       if (err.name !== "AbortError") zoneMessage.classList.add("erreur");
     }
     return;

@@ -1,6 +1,6 @@
 // Mode hors ligne : copie tous les fichiers de l'app à la première ouverture,
 // puis les sert depuis l'iPad. Changer VERSION à chaque mise à jour publiée.
-const VERSION = "patient-0.3.0";
+const VERSION = "patient-0.4.0";
 const FICHIERS = [
   "../commun/indicateurs.js",
   "./",

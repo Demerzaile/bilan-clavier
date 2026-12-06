@@ -21,6 +21,7 @@
   --danger: #b91c1c;
   --terre: #8b5a2b;
   --trou: #3f2a14;
+  --taille-copie: 1.7rem; /* texte modèle et zone de saisie de la copie */
   --police: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -173,6 +174,18 @@ button.grand { font-size: 1.35rem; padding: 18px 40px; }
 }
 .cible.nouveau { animation: apparait .25s ease-out; }
 @keyframes apparait { from { transform: scale(.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+/* Barre de saisie des séries */
+.ligne-saisie { display: flex; gap: 16px; justify-content: center; align-items: center; flex-wrap: wrap; margin: 22px 0 4px; }
+.saisie-barre {
+  width: 290px; max-width: 100%;
+  font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; /* caractère net, pas arrondi */
+  font-size: 2.4rem; text-align: center;
+  padding: 8px 14px; border-radius: 24px;
+  border: 5px solid #fff; background: #fff; color: var(--ciel-fonce);
+  box-shadow: 0 6px 0 rgba(12, 74, 110, .15);
+  caret-color: var(--accent);
+}
+.saisie-barre:focus { outline: none; border-color: var(--accent-clair); }
 #ecran-serie .mascotte-ligne { margin-top: 0; }
 #ecran-serie .bulle { margin-bottom: 30px; font-size: 1.1rem; }
 
@@ -260,6 +273,15 @@ button.grand { font-size: 1.35rem; padding: 18px 40px; }
   box-shadow: 0 3px 0 #9ca3af;
 }
 .trou.sortie .chiffre { background: #fde047; box-shadow: 0 3px 0 #ca8a04; }
+/* taupe non touchée : elle secoue la tête, discrètement */
+.trou.rate .taupe svg { animation: secoue .48s ease-in-out; }
+@keyframes secoue {
+  0%, 100% { transform: translateX(0) rotate(0); }
+  20% { transform: translateX(-6%) rotate(-5deg); }
+  40% { transform: translateX(6%) rotate(5deg); }
+  60% { transform: translateX(-4%) rotate(-3deg); }
+  80% { transform: translateX(3%) rotate(2deg); }
+}
 /* étoiles quand la taupe est touchée */
 .choc, .nuage { position: absolute; left: 50%; top: 30%; width: 0; height: 0; z-index: 3; pointer-events: none; }
 .choc span {
@@ -336,17 +358,17 @@ button.grand { font-size: 1.35rem; padding: 18px 40px; }
   border-radius: 22px;
   padding: 18px 22px;
   margin: 12px 0 14px;
-  font-size: 1.2rem;
-  line-height: 1.65;
-  max-height: 40vh;
+  font-size: var(--taille-copie);
+  line-height: 1.55;
+  max-height: 46vh;
   overflow-y: auto;
   box-shadow: 0 5px 0 rgba(12, 74, 110, .12);
 }
 #copie-saisie {
   width: 100%;
   font: inherit;
-  font-size: 1.2rem;
-  line-height: 1.65;
+  font-size: var(--taille-copie);
+  line-height: 1.55;
   padding: 16px 18px;
   border: 4px solid #fff;
   border-radius: 22px;

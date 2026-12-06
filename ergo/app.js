@@ -7,7 +7,7 @@
    conservée : tout est relu depuis les fichiers à chaque ouverture.
    ===================================================================== */
 
-const VERSION_APP = "0.1.0";
+const VERSION_APP = "0.2.0";
 const $ = (id) => document.getElementById(id);
 $("version").textContent = VERSION_APP;
 
@@ -243,7 +243,7 @@ function afficherDetail(id) {
 
   remplirTable(
     $("t-series"),
-    ["Exercice", "Réussite", "Justes", "Ratés", "Passés", "Temps moyen (s)", "Variantes ’ “ ”"],
+    ["Exercice", "Réussite", "Justes", "Ratés", "Passés", "Temps moyen (s)", "dont variantes ’ “ ”"],
     EXERCICES.map((x) => {
       const s = ind[x];
       return s
@@ -271,8 +271,8 @@ function afficherDetail(id) {
     for (const it of (d.parties[x] && d.parties[x].items) || []) {
       let res;
       if (it.passe) res = el("span", { classe: "passe", texte: "passé" });
-      else if (it.juste) res = el("span", { classe: "ok", texte: "juste" });
-      else res = el("span", { classe: "ko", texte: it.variante_typo ? "raté (variante)" : "raté" });
+      else if (it.juste || it.variante_typo) res = el("span", { classe: "ok", texte: it.variante_typo ? "juste (variante)" : "juste" });
+      else res = el("span", { classe: "ko", texte: "raté" });
       lignesItems.push([NOMS[x], it.attendu, it.tape ?? "—", res, dec(it.temps_ms / 1000)]);
     }
   }
@@ -307,7 +307,20 @@ function afficherCopie(d, ind) {
     ["· dont ponctuation", String(e.ponctuation)],
     ["· dont espaces", String(e.espace)],
     ["Oublis / ajouts / substitutions", `${c.oublis} / ${c.ajouts} / ${c.substitutions}`],
-    ["Effacements (retours arrière)", `${c.effacements} (${c.caracteres_effaces} caractères)`],
+    ["Effacements (touches de retour arrière)", `${c.effacements} (${c.caracteres_effaces} caractères)`],
+    ["Retours en arrière (séries d'effacements)",
+      c.retours ? `${c.retours} (longueur moyenne ${dec(c.retour_longueur_moyenne)}, maximale ${c.retour_longueur_max} caractères)` : "0"],
+    ["· dont retours qui corrigent une faute", String(c.retours_avec_faute)],
+    ["· · faute corrigée juste après l'avoir tapée", String(c.retours_aussitot)],
+    ["· · faute corrigée plus loin dans le texte",
+      c.retours_plus_loin ? `${c.retours_plus_loin} (en moyenne ${dec(c.retour_plus_loin_delai_moyen)} caractères tapés après la faute)` : "0"],
+    ["· dont retours qui n'effacent que des caractères justes", String(c.retours_sans_faute)],
+    ["Fautes tapées puis effacées (caractères)", String(c.fautes_effacees)],
+    ["· dont lettres", String(c.fautes_effacees_par_type.lettre)],
+    ["· dont accents", String(c.fautes_effacees_par_type.accent)],
+    ["· dont majuscules", String(c.fautes_effacees_par_type.majuscule)],
+    ["· dont ponctuation", String(c.fautes_effacees_par_type.ponctuation)],
+    ["· dont espaces", String(c.fautes_effacees_par_type.espace)],
     [`Pauses de plus de ${c.seuil_pause_s} s`, `${c.pauses} (${dec(c.temps_pauses_s)} s au total)`],
     ["Suggestions du clavier (plusieurs lettres d'un coup)", String(c.suggestions)],
   ]);
@@ -452,7 +465,8 @@ async function partagerPng(canvas, nom) {
       await navigator.share({ files: [fichier], title: nom });
       message(`Image « ${nom} » envoyée au menu de partage.`);
     } catch (err) {
-      message(err.name === "AbortError" ? "Export annulé." : "Échec de l'export : " + err.message, err.name !== "AbortError");
+      // Menu de partage fermé sans choix : aucun message. Seul un vrai échec est signalé.
+      message(err.name === "AbortError" ? "" : "Échec de l'export : " + err.message, err.name !== "AbortError");
     }
     return;
   }

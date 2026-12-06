@@ -6,9 +6,13 @@
    ergothérapeute.
    ===================================================================== */
 
-// Repères de vitesse (mots/min) par classe, SPEC 2.7. Pas de valeur au-delà
-// du CM2 : on attend le BHK Ado, sans valeurs provisoires.
-const REPERES_VITESSE = { CP: 2.0, CE1: 4.8, CE2: 6.8, CM1: 9.0, CM2: 9.2 };
+// Repères de vitesse (mots/min) par classe, SPEC 2.7. CP à CM2 : vitesses
+// d'écriture manuscrite du BHK enfant ÷ 5. 6e à 3e et lycée : valeurs données le
+// 06/12/2026 (source non précisée) ; « 2nde » reçoit la valeur « Lycée ».
+const REPERES_VITESSE = {
+  CP: 2.0, CE1: 4.8, CE2: 6.8, CM1: 9.0, CM2: 9.2,
+  "6e": 14, "5e": 15, "4e": 16, "3e": 17, "2nde": 25, "Supérieur": 30,
+};
 
 // Seuil d'arrêt pendant la copie (proposé, à valider : SPEC 3.1).
 const SEUIL_PAUSE_S = 2;
@@ -20,12 +24,20 @@ function repereVitesse(classe) {
 /* ---------------------------------------------------------------------
    Séries (accents, ponctuation, signes) et chasse-taupe
    --------------------------------------------------------------------- */
+// Signes « courbes » produits par la ponctuation intelligente de l'iPad : ils
+// comptent comme le signe droit correspondant (décision du 06/12/2026).
+const VARIANTES_TYPO = { "’": "'", "‘": "'", "“": "\"", "”": "\"", "«": "\"", "»": "\"" };
+const memeCaractere = (a, b) => a === b || (VARIANTES_TYPO[a] || a) === (VARIANTES_TYPO[b] || b);
+
 function indicateursSerie(partie) {
   const items = (partie && partie.items) || [];
   const total = items.length;
-  const justes = items.filter((i) => i.juste).length;
+  // Un item est juste s'il est marqué juste ou s'il n'est qu'une variante
+  // typographique du bon signe (fichiers enregistrés avant cette règle compris).
+  const estJuste = (i) => i.juste || i.variante_typo;
+  const justes = items.filter(estJuste).length;
   const passes = items.filter((i) => i.passe).length;
-  const rates = items.filter((i) => !i.juste && !i.passe).length;
+  const rates = items.filter((i) => !estJuste(i) && !i.passe).length;
   const variantes = items.filter((i) => i.variante_typo).length;
   const repondus = items.filter((i) => !i.passe);
   const tempsMoyen = repondus.length
@@ -58,7 +70,7 @@ function aligner(tape, modele) {
   for (let i = 1; i <= n; i++) {
     D[i * L] = i;
     for (let j = 1; j <= m; j++) {
-      const sub = D[(i - 1) * L + j - 1] + (T[i - 1] === M[j - 1] ? 0 : 1);
+      const sub = D[(i - 1) * L + j - 1] + (memeCaractere(T[i - 1], M[j - 1]) ? 0 : 1);
       const ins = D[(i - 1) * L + j] + 1;
       const del = D[i * L + j - 1] + 1;
       D[i * L + j] = Math.min(sub, ins, del);
@@ -70,8 +82,8 @@ function aligner(tape, modele) {
   const ops = [];
   let i = n, j = jFin;
   while (i > 0 || j > 0) {
-    if (i > 0 && j > 0 && D[i * L + j] === D[(i - 1) * L + j - 1] + (T[i - 1] === M[j - 1] ? 0 : 1)) {
-      ops.push({ op: T[i - 1] === M[j - 1] ? "eq" : "sub", t: T[i - 1], m: M[j - 1] });
+    if (i > 0 && j > 0 && D[i * L + j] === D[(i - 1) * L + j - 1] + (memeCaractere(T[i - 1], M[j - 1]) ? 0 : 1)) {
+      ops.push({ op: memeCaractere(T[i - 1], M[j - 1]) ? "eq" : "sub", t: T[i - 1], m: M[j - 1] });
       i--; j--;
     } else if (i > 0 && D[i * L + j] === D[(i - 1) * L + j] + 1) {
       ops.push({ op: "ins", t: T[i - 1] });
@@ -144,6 +156,84 @@ function vitesseParMinute(points, duree_s) {
 }
 
 /* ---------------------------------------------------------------------
+   Retours en arrière de la copie (SPEC 3.1)
+   Un « retour » est une série d'effacements consécutifs, sans rien taper
+   entre deux. Pour chaque retour, on regarde le texte tel qu'il était juste
+   avant : parmi les caractères effacés, lesquels étaient des fautes (par
+   rapport au modèle, même alignement que pour les erreurs restantes) ?
+   - fautes effacées : caractères fautifs tapés puis effacés, par type ;
+   - retour « juste après la faute » : la faute était le dernier caractère
+     tapé ; sinon « plus loin », avec le nombre de caractères tapés depuis.
+   --------------------------------------------------------------------- */
+function analyserRetours(frappes, modele) {
+  const fautesParType = { lettre: 0, accent: 0, majuscule: 0, ponctuation: 0, espace: 0 };
+  const retours = [];
+  let texte = "";
+  let courant = null;
+
+  const clore = () => {
+    if (!courant) return;
+    retours.push({ longueur: courant.longueur, fautes: courant.fautes, delai: courant.delai });
+    courant = null;
+  };
+
+  for (const f of frappes || []) {
+    const effacementPur = f.suppr > 0 && f.ajout === "";
+    if (!effacementPur) {
+      clore();
+    } else {
+      if (!courant) {
+        // Début d'un retour : on marque les caractères fautifs du texte actuel.
+        const chars = Array.from(texte);
+        const fautif = new Array(chars.length).fill(null);
+        let k = 0;
+        for (const o of aligner(texte, modele).ops) {
+          if (o.op === "del") continue;
+          if (o.op !== "eq") fautif[k] = typeErreur(o);
+          k++;
+        }
+        courant = {
+          longueur: 0, fautes: 0, delai: null,
+          fautif, nTape: chars.length,
+          restant: chars.map((_, i) => i), // indices des caractères encore présents
+        };
+      }
+      const effaces = courant.restant.splice(f.pos, f.suppr);
+      courant.longueur += effaces.length;
+      for (const idx of effaces) {
+        const type = courant.fautif[idx];
+        if (type) {
+          courant.fautes++;
+          fautesParType[type]++;
+          // Caractères tapés après la première faute effacée du retour.
+          const apres = courant.nTape - 1 - idx;
+          courant.delai = courant.delai === null ? apres : Math.max(courant.delai, apres);
+        }
+      }
+    }
+    texte = texte.slice(0, f.pos) + f.ajout + texte.slice(f.pos + f.suppr);
+  }
+  clore();
+
+  const avecFaute = retours.filter((r) => r.fautes > 0);
+  const aussitot = avecFaute.filter((r) => r.delai === 0);
+  const plusLoin = avecFaute.filter((r) => r.delai > 0);
+  const somme = (liste, cle) => liste.reduce((s, r) => s + r[cle], 0);
+  return {
+    retours: retours.length,
+    retour_longueur_moyenne: retours.length ? somme(retours, "longueur") / retours.length : null,
+    retour_longueur_max: retours.length ? Math.max(...retours.map((r) => r.longueur)) : null,
+    retours_avec_faute: avecFaute.length,
+    retours_sans_faute: retours.length - avecFaute.length,
+    retours_aussitot: aussitot.length,
+    retours_plus_loin: plusLoin.length,
+    retour_plus_loin_delai_moyen: plusLoin.length ? somme(plusLoin, "delai") / plusLoin.length : null,
+    fautes_effacees: avecFaute.reduce((s, r) => s + r.fautes, 0),
+    fautes_effacees_par_type: fautesParType,
+  };
+}
+
+/* ---------------------------------------------------------------------
    Copie
    --------------------------------------------------------------------- */
 function indicateursCopie(partie) {
@@ -195,6 +285,7 @@ function indicateursCopie(partie) {
     oublis,
     ajouts,
     substitutions,
+    ...analyserRetours(frappes, modele),
     effacements: frappes.filter((f) => f.suppr > 0 && f.ajout === "").length,
     caracteres_effaces: frappes.filter((f) => f.ajout === "").reduce((s, f) => s + f.suppr, 0),
     suggestions: frappes.filter((f) => Array.from(f.ajout).length > 1).length,

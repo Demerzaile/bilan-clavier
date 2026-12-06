@@ -47,7 +47,7 @@
         <select id="f-classe" required>
           <option value="">— choisir —</option>
           <option>CP</option><option>CE1</option><option>CE2</option><option>CM1</option><option>CM2</option>
-          <option>6e</option><option>5e</option><option>4e</option><option>3e</option><option>2nde</option>
+          <option>6e</option><option>5e</option><option>4e</option><option>3e</option><option>2nde</option><option>Supérieur</option>
         </select>
       </label>
       <label>Date du jour <span class="aide">jj/mm/aaaa</span>
@@ -88,16 +88,18 @@
       <div class="points" id="serie-points" aria-hidden="true"></div>
     </div>
     <div class="zone-cible">
-      <!-- Champ invisible : il garde le clavier de l'iPad ouvert et reçoit les touches. -->
-      <input id="serie-saisie" class="saisie-cachee" type="text" autocomplete="off" autocorrect="off"
-             autocapitalize="off" spellcheck="false" aria-label="Zone de frappe">
       <div class="cible" id="serie-cible"></div>
+    </div>
+    <!-- Barre de saisie : le jeune tape sa réponse, puis la valide. -->
+    <div class="ligne-saisie">
+      <input id="serie-saisie" class="saisie-barre" type="text" autocomplete="off" autocorrect="off"
+             autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Ta réponse">
+      <button id="serie-valider" class="grand" disabled>Valider</button>
     </div>
     <div class="mascotte-ligne">
       <div class="mascotte petite"></div>
       <p class="bulle" id="serie-consigne"></p>
     </div>
-    <p class="aide centre">Touche l'écran si le clavier n'est pas affiché.</p>
     <div class="boutons centre">
       <button id="serie-passer" class="secondaire">Passer</button>
     </div>
@@ -131,13 +133,13 @@
   </section>
 
   <!-- Copie : exercice -->
-  <section id="ecran-copie" class="ecran cache">
+  <section id="ecran-copie" class="ecran ecran-large cache">
     <div class="entete-copie">
       <p class="etape" id="copie-titre"></p>
       <p class="chrono" id="chrono">300 s</p>
     </div>
     <div class="modele" id="copie-modele"></div>
-    <textarea id="copie-saisie" rows="8" aria-label="Zone de copie"></textarea>
+    <textarea id="copie-saisie" rows="6" aria-label="Zone de copie"></textarea>
     <div class="boutons centre">
       <button id="btn-termine" disabled>Terminé</button>
     </div>
