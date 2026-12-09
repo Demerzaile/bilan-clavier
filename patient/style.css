@@ -382,6 +382,20 @@ button.grand { font-size: 1.35rem; padding: 18px 40px; }
 /* Pause */
 #ecran-pause { text-align: center; padding-top: 6vh; }
 
+/* Fenêtre de question */
+.modale {
+  position: fixed; inset: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px; background: rgba(12, 74, 110, .45);
+}
+.modale-boite {
+  background: var(--carte); border-radius: 26px; padding: 26px 24px 22px;
+  max-width: 480px; width: 100%; text-align: center;
+  font-weight: 700; font-size: 1.2rem; color: var(--ciel-fonce);
+  box-shadow: 0 8px 0 rgba(12, 74, 110, .2);
+}
+.modale-boite p { margin: 0; }
+
 /* Fin et retour au jeune */
 #ecran-fin > h1 { text-align: center; font-size: 2.3rem; margin-bottom: 0; }
 #ecran-fin .bulle { margin-bottom: 50px; }

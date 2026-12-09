@@ -7,7 +7,7 @@
    conservée : tout est relu depuis les fichiers à chaque ouverture.
    ===================================================================== */
 
-const VERSION_APP = "0.2.0";
+const VERSION_APP = "0.2.1";
 const $ = (id) => document.getElementById(id);
 $("version").textContent = VERSION_APP;
 
@@ -165,6 +165,40 @@ const fondBlanc = {
   },
 };
 Chart.register(fondBlanc);
+
+// Repère de la classe : trait plein sur toute la largeur du graphique, tracé par-dessus
+// les barres, avec une étiquette. (Une série « ligne » passait sous les barres et ne
+// couvrait que l'espace entre les centres des barres.) Valeur absente : rien n'est tracé.
+const ligneRepere = {
+  id: "ligneRepere",
+  afterDatasetsDraw(chart, args, opts) {
+    if (opts.valeur === null || opts.valeur === undefined) return;
+    const { ctx, chartArea, scales } = chart;
+    const y = scales.y.getPixelForValue(opts.valeur);
+    if (y < chartArea.top || y > chartArea.bottom) return;
+    ctx.save();
+    ctx.strokeStyle = "#1f2937";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(chartArea.left, y);
+    ctx.lineTo(chartArea.right, y);
+    ctx.stroke();
+    // Étiquette à droite, au-dessus du trait (en dessous s'il n'y a pas la place).
+    ctx.font = "bold 12px sans-serif";
+    const l = ctx.measureText(opts.etiquette).width + 16, h = 22;
+    const x = chartArea.right - l - 4;
+    const haut = y - h - 4 >= chartArea.top ? y - h - 4 : y + 4;
+    ctx.fillStyle = "#1f2937";
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, haut, l, h, 6); // absent des iPadOS anciens
+    else ctx.rect(x, haut, l, h);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.textBaseline = "middle";
+    ctx.fillText(opts.etiquette, x + 8, haut + h / 2 + 0.5);
+    ctx.restore();
+  },
+};
 Chart.defaults.animation = false;
 Chart.defaults.maintainAspectRatio = false;
 Chart.defaults.font.family = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
@@ -241,16 +275,23 @@ function afficherDetail(id) {
     ["Fichier", b.fichier],
   ]);
 
+  // Effacements avant validation : séries à barre de saisie seulement. La
+  // chasse-taupe et les fichiers antérieurs à l'outil patient 0.4.0 n'en ont pas.
+  const effacements = (x) => {
+    const avec = ((d.parties[x] && d.parties[x].items) || []).filter((i) => i.corrections !== undefined);
+    return avec.length ? String(avec.reduce((s, i) => s + i.corrections, 0)) : "—";
+  };
+
   remplirTable(
     $("t-series"),
-    ["Exercice", "Réussite", "Justes", "Ratés", "Passés", "Temps moyen (s)", "dont variantes ’ “ ”"],
+    ["Exercice", "Réussite", "Justes", "Ratés", "Passés", "Temps moyen (s)", "Variantes", "Effacements"],
     EXERCICES.map((x) => {
       const s = ind[x];
       return s
-        ? [NOMS[x], pct(s.reussite_pct), `${s.justes} / ${s.total}`, String(s.rates), String(s.passes), dec(s.temps_moyen_s), String(s.variantes)]
-        : [NOMS[x], "non réalisé", "—", "—", "—", "—", "—"];
+        ? [NOMS[x], pct(s.reussite_pct), `${s.justes} / ${s.total}`, String(s.rates), String(s.passes), dec(s.temps_moyen_s), String(s.variantes), effacements(x)]
+        : [NOMS[x], "non réalisé", "—", "—", "—", "—", "—", "—"];
     }),
-    [1, 2, 3, 4, 5, 6]
+    [1, 2, 3, 4, 5, 6, 7]
   );
 
   graphe("g-series", {
@@ -273,10 +314,10 @@ function afficherDetail(id) {
       if (it.passe) res = el("span", { classe: "passe", texte: "passé" });
       else if (it.juste || it.variante_typo) res = el("span", { classe: "ok", texte: it.variante_typo ? "juste (variante)" : "juste" });
       else res = el("span", { classe: "ko", texte: "raté" });
-      lignesItems.push([NOMS[x], it.attendu, it.tape ?? "—", res, dec(it.temps_ms / 1000)]);
+      lignesItems.push([NOMS[x], it.attendu, it.tape ?? "—", res, dec(it.temps_ms / 1000), String(it.corrections ?? "—")]);
     }
   }
-  remplirTable($("t-items"), ["Exercice", "Attendu", "Tapé", "Résultat", "Temps (s)"], lignesItems, [4]);
+  remplirTable($("t-items"), ["Exercice", "Attendu", "Tapé", "Résultat", "Temps (s)", "Effacements"], lignesItems, [4, 5]);
 
   afficherCopie(d, ind);
 }
@@ -356,17 +397,25 @@ function afficherCopie(d, ind) {
     },
   });
 
+  const vitessesMinutes = c.par_minute.map((m) => m.vitesse);
   graphe("g-minutes", {
+    type: "bar",
     data: {
       labels: c.par_minute.map((m) => (m.duree_s < 60 ? `${m.minute} (${Math.round(m.duree_s)} s)` : String(m.minute))),
-      datasets: [
-        { type: "bar", label: "Vitesse", data: c.par_minute.map((m) => m.vitesse), backgroundColor: "#db2777" },
-        ...(ind.repere !== null
-          ? [{ type: "line", label: "Repère de la classe", data: c.par_minute.map(() => ind.repere), borderColor: "#f59e0b", borderDash: [6, 4], pointRadius: 0 }]
-          : []),
-      ],
+      datasets: [{ label: "Vitesse", data: vitessesMinutes, backgroundColor: "#db2777" }],
     },
-    options: { scales: { x: { title: { display: true, text: "minute" } }, y: { beginAtZero: true } } },
+    plugins: [ligneRepere],
+    options: {
+      plugins: {
+        legend: { display: false },
+        ligneRepere: { valeur: ind.repere, etiquette: dec(ind.repere) },
+      },
+      scales: {
+        x: { title: { display: true, text: "minute" } },
+        // L'échelle doit contenir le repère, qui n'est plus une série du graphique.
+        y: { beginAtZero: true, suggestedMax: Math.max(ind.repere ?? 0, ...vitessesMinutes) * 1.15 },
+      },
+    },
   });
 
   afficherTexteAligne(c.alignement);

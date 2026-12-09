@@ -119,7 +119,6 @@
       <div class="marteau" id="marteau"><div class="bras"></div></div>
     </div>
     <p class="consigne-taupe">Tape sur le clavier le chiffre du trou où sort la taupe !</p>
-    <p class="aide centre">Touche le pré si le clavier n'est pas affiché.</p>
     <div class="boutons centre">
       <button id="taupe-passer" class="secondaire">Passer</button>
     </div>
@@ -141,6 +140,8 @@
     <div class="modele" id="copie-modele"></div>
     <textarea id="copie-saisie" rows="6" aria-label="Zone de copie"></textarea>
     <div class="boutons centre">
+      <button id="btn-copie-choix" class="secondaire">← Choix du texte</button>
+      <button id="btn-copie-pause" class="secondaire">Pause</button>
       <button id="btn-termine" disabled>Terminé</button>
     </div>
   </section>
@@ -148,9 +149,12 @@
   <!-- Pause -->
   <section id="ecran-pause" class="ecran cache">
     <h1>Évaluation en pause</h1>
-    <p class="centre">Les réponses sont enregistrées sur cet iPad.<br>
+    <p class="centre" id="pause-entre">Les réponses sont enregistrées sur cet iPad.<br>
       À la prochaine ouverture, l'évaluation reprendra à la partie : <b id="pause-suite"></b>.</p>
+    <p class="centre cache" id="pause-copie">Ton texte est gardé et le chrono est arrêté.<br>
+      Tu pourras continuer exactement là où tu t'es arrêté.</p>
     <div class="boutons centre">
+      <button id="btn-reprendre-copie" class="grand cache">Reprendre la copie</button>
       <button id="btn-retour-accueil-pause" class="secondaire">Retour à l'accueil</button>
     </div>
   </section>
@@ -175,6 +179,14 @@
       </div>
     </div>
   </section>
+
+  <!-- Fenêtre de question (reprendre / recommencer, confirmer un changement de texte) -->
+  <div id="modale" class="modale cache" role="dialog" aria-modal="true" aria-labelledby="modale-texte">
+    <div class="modale-boite">
+      <p id="modale-texte"></p>
+      <div class="boutons centre" id="modale-boutons"></div>
+    </div>
+  </div>
 
   <script src="../commun/indicateurs.js"></script>
   <script src="textes.js"></script>

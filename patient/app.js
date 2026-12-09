@@ -5,7 +5,7 @@
    Spécification : Bilan_iPad/SPEC.md
    ===================================================================== */
 
-const VERSION_APP = "0.4.0";
+const VERSION_APP = "0.5.0";
 const FORMAT = "bilan-clavier";
 const VERSION_FORMAT = 1;
 const CLE_STOCKAGE = "bilan-clavier-en-cours";
@@ -161,7 +161,11 @@ function ouvrirAccueil() {
   };
   $("existant-titre").textContent = titres[bilan.statut] || "Évaluation enregistrée";
   let detail = `${nom} — ${bilan.patient.classe} — ${bilan.patient.date_bilan || ""}.`;
-  if (bilan.statut === "pause") detail += ` Prochaine partie : ${NOMS_PARTIES[prochainePartie()]}.`;
+  if (bilan.statut === "pause") {
+    detail += copieEnCours()
+      ? ` La copie « ${bilan.parties.copie.titre} » est en cours.`
+      : ` Prochaine partie : ${NOMS_PARTIES[prochainePartie()]}.`;
+  }
   if (bilan.statut === "interrompu") detail += " L'évaluation s'est arrêtée avant la fin. Elle peut être exportée telle quelle ou supprimée.";
   if (bilan.statut === "termine") detail += " Le fichier n'a pas encore été marqué comme reçu.";
   $("existant-detail").textContent = detail;
@@ -182,7 +186,9 @@ $("btn-nouvelle").addEventListener("click", () => {
 $("btn-reprendre").addEventListener("click", () => {
   bilan.statut = "en_cours";
   sauver();
-  ouvrirTransition();
+  // Pause faite pendant la copie : on revient au texte, pas à l'écran de partie.
+  if (copieEnCours()) reprendreCopie();
+  else ouvrirTransition();
 });
 
 $("btn-partager-existant").addEventListener("click", () => partagerDonnees($("existant-message")));
@@ -282,8 +288,16 @@ $("btn-pause").addEventListener("click", () => {
   bilan.pauses.push({ le: maintenant(), partie_suivante: prochainePartie() });
   sauver();
   $("pause-suite").textContent = NOMS_PARTIES[prochainePartie()];
-  afficher("ecran-pause");
+  afficherPause(false);
 });
+
+// Écran de pause : entre deux parties, ou pendant la copie (avec « Reprendre la copie »).
+function afficherPause(pendantCopie) {
+  $("pause-entre").classList.toggle("cache", pendantCopie);
+  $("pause-copie").classList.toggle("cache", !pendantCopie);
+  $("btn-reprendre-copie").classList.toggle("cache", !pendantCopie);
+  afficher("ecran-pause");
+}
 
 $("btn-retour-accueil-pause").addEventListener("click", ouvrirAccueil);
 
@@ -629,18 +643,78 @@ function ouvrirChoixTexte() {
     b.className = "carte-texte";
     b.innerHTML = `<img src="${t.image}" alt=""><span></span>`;
     b.querySelector("span").textContent = t.titre;
-    b.addEventListener("click", () => demarrerCopie(t));
+    b.addEventListener("click", () => choisirTexte(t));
     zone.appendChild(b);
   }
   afficher("ecran-choix");
 }
 
+// La copie a-t-elle un texte choisi et commencé (au moins une frappe) ?
+function copieCommencee() {
+  const p = bilan.parties.copie;
+  return !!p.texte_id && (p.frappes || []).length > 0;
+}
+
+// Copie en cours : un texte est choisi et la partie n'est pas terminée.
+function copieEnCours() {
+  const p = bilan.parties.copie;
+  return p.statut === "en_cours" && !!p.texte_id;
+}
+
+// Fenêtre de question : renvoie la valeur du bouton touché.
+function demander(message, boutons) {
+  return new Promise((resolve) => {
+    $("modale-texte").textContent = message;
+    const zone = $("modale-boutons");
+    zone.innerHTML = "";
+    for (const b of boutons) {
+      const bouton = el("button", b.classe, b.texte);
+      bouton.type = "button";
+      bouton.addEventListener("click", () => {
+        $("modale").classList.add("cache");
+        resolve(b.valeur);
+      });
+      zone.appendChild(bouton);
+    }
+    $("modale").classList.remove("cache");
+  });
+}
+
+// Choix d'un texte, y compris quand on revient à la sélection en cours de copie :
+// - rien d'écrit : le texte démarre ;
+// - même texte déjà commencé : reprendre ou recommencer ;
+// - autre texte alors que le précédent est commencé : confirmation, puis les
+//   données de l'ancien texte sont effacées.
+async function choisirTexte(t) {
+  const p = bilan.parties.copie;
+  if (!copieCommencee()) return demarrerCopie(t);
+  if (p.texte_id === t.id) {
+    const choix = await demander(`Tu as déjà commencé « ${t.titre} ».`, [
+      { texte: "Reprendre", valeur: "reprendre" },
+      { texte: "Recommencer", valeur: "recommencer", classe: "danger" },
+    ]);
+    if (choix === "reprendre") reprendreCopie();
+    else demarrerCopie(t);
+    return;
+  }
+  const choix = await demander(
+    `Si tu changes de texte, ce que tu as écrit sur « ${p.titre} » sera effacé. Tu veux changer de texte ?`,
+    [
+      { texte: "Non, garder", valeur: "non", classe: "secondaire" },
+      { texte: "Oui, changer", valeur: "oui", classe: "danger" },
+    ]
+  );
+  if (choix === "oui") demarrerCopie(t);
+}
+
 function demarrerCopie(texte) {
+  clearInterval(copie.minuteur);
   copie.texte = texte;
   copie.t0 = null;
   copie.precedent = "";
   copie.fini = false;
   const p = bilan.parties.copie;
+  // Remplace entièrement les données de l'éventuel texte précédent.
   Object.assign(p, {
     texte_id: texte.id,
     titre: texte.titre,
@@ -649,6 +723,7 @@ function demarrerCopie(texte) {
     debut_frappe: null,
     texte_final: "",
     frappes: [],
+    ecoule_ms: 0,
   });
   sauver();
   $("copie-titre").textContent = texte.titre;
@@ -661,6 +736,62 @@ function demarrerCopie(texte) {
   afficher("ecran-copie");
   zone.focus({ preventScroll: true });
 }
+
+// Reprise de la copie là où elle s'est arrêtée (retour au choix, pause) : le texte
+// et les frappes viennent du bilan enregistré, et le chronomètre repart du temps
+// déjà écoulé, sans compter le temps passé à l'arrêt.
+function reprendreCopie() {
+  const p = bilan.parties.copie;
+  const texte = TEXTES_COPIE.find((t) => t.id === p.texte_id);
+  if (!texte) return ouvrirChoixTexte();
+  clearInterval(copie.minuteur);
+  copie.texte = texte;
+  copie.fini = false;
+  copie.precedent = p.texte_final || "";
+  const commencee = (p.frappes || []).length > 0;
+  const ecoule = p.ecoule_ms || 0;
+  copie.t0 = commencee ? performance.now() - ecoule : null;
+  $("copie-titre").textContent = p.titre;
+  $("copie-modele").textContent = p.texte_modele;
+  const zone = $("copie-saisie");
+  zone.value = copie.precedent;
+  zone.readOnly = false;
+  $("btn-termine").disabled = !commencee;
+  $("chrono").textContent = `${Math.max(0, Math.ceil(DUREE_COPIE_S - ecoule / 1000))} s`;
+  if (commencee) copie.minuteur = setInterval(majChrono, 250);
+  afficher("ecran-copie");
+  zone.focus({ preventScroll: true });
+  zone.setSelectionRange(zone.value.length, zone.value.length);
+}
+
+// Arrête le chronomètre sans terminer la copie : le temps écoulé est gardé.
+function figerCopie() {
+  if (copie.fini) return;
+  clearInterval(copie.minuteur);
+  const p = bilan.parties.copie;
+  p.ecoule_ms = copie.t0 === null ? 0 : Math.round(performance.now() - copie.t0);
+  $("copie-saisie").blur();
+  sauver();
+}
+
+$("btn-copie-choix").addEventListener("click", () => {
+  figerCopie();
+  ouvrirChoixTexte();
+});
+
+$("btn-copie-pause").addEventListener("click", () => {
+  figerCopie();
+  bilan.statut = "pause";
+  bilan.pauses.push({ le: maintenant(), pendant_copie: true, ecoule_ms: bilan.parties.copie.ecoule_ms });
+  sauver();
+  afficherPause(true);
+});
+
+$("btn-reprendre-copie").addEventListener("click", () => {
+  bilan.statut = "en_cours";
+  sauver();
+  reprendreCopie();
+});
 
 // Différence entre l'ancien et le nouveau texte : position, nombre de
 // caractères supprimés et texte ajouté (couvre frappe, effacement, suggestion,
@@ -867,8 +998,10 @@ $("btn-effacer-fin").addEventListener("click", () => {
 
 /* ---------------------------------------------------------------------
    Démarrage
+   La page de présentation (presentation.html) définit MODE_PRESENTATION et
+   démarre elle-même : elle ne lit jamais le bilan enregistré de l'outil patient.
    --------------------------------------------------------------------- */
-ouvrirAccueil();
+if (!window.MODE_PRESENTATION) ouvrirAccueil();
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch((e) => console.error("Mode hors ligne indisponible", e));

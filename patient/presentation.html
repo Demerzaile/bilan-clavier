@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Évaluation clavier : présentation</title>
+  <link rel="manifest" href="presentation.webmanifest">
+  <link rel="apple-touch-icon" href="icones/demo-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Éval. démo">
+  <meta name="theme-color" content="#bae6fd">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="presentation.css">
+</head>
+<body class="presentation">
+  <!-- Fichier généré par outils/generer_presentation.py : ne pas le modifier à la main. -->
+  <!-- Barre de navigation de la version de présentation -->
+  <nav id="barre-demo" class="barre-demo" aria-label="Navigation de présentation">
+    <div class="demo-rangee">
+      <button type="button" id="demo-accueil" class="demo-btn">Accueil</button>
+      <button type="button" id="demo-retour" class="demo-btn">← Retour</button>
+      <button type="button" id="demo-identification" class="demo-btn">Identification</button>
+      <button type="button" id="demo-resultats" class="demo-btn">Résultats</button>
+      <span class="demo-sep" aria-hidden="true"></span>
+      <button type="button" id="demo-exemple" class="demo-btn discret">Remplir un exemple</button>
+      <button type="button" id="demo-incident" class="demo-btn discret">Simuler une interruption</button>
+      <label class="demo-classe">Classe
+        <select id="demo-classe"><option>CP</option><option>CE1</option><option>CE2</option><option>CM1</option><option>CM2</option><option>6e</option><option>5e</option><option>4e</option><option>3e</option><option>2nde</option><option>Supérieur</option></select>
+      </label>
+    </div>
+    <div class="demo-rangee demo-onglets" id="demo-onglets"></div>
+  </nav>
+
+
+  <!-- Accueil -->
+  <section id="ecran-accueil" class="ecran">
+    <div class="mascotte-ligne"><div class="mascotte petite"></div></div>
+    <h1>Évaluation du clavier</h1>
+    <div id="bilan-existant" class="carte cache">
+      <h2 id="existant-titre"></h2>
+      <p id="existant-detail"></p>
+      <div class="boutons">
+        <button id="btn-reprendre" class="cache">Reprendre</button>
+        <button id="btn-partager-existant">Partager les données</button>
+        <button id="btn-supprimer-existant" class="danger">Supprimer</button>
+      </div>
+      <p id="existant-message" class="message"></p>
+    </div>
+    <div id="bloc-nouvelle" class="carte">
+      <button id="btn-nouvelle" class="grand">Nouvelle évaluation</button>
+    </div>
+    <p class="version">Version <span class="num-version"></span></p>
+  </section>
+
+  <!-- Identification -->
+  <section id="ecran-identite" class="ecran cache">
+    <h1>Informations</h1>
+    <form id="form-identite" class="carte formulaire" novalidate>
+      <label>Nom
+        <input id="f-nom" type="text" autocomplete="off" autocapitalize="words" required>
+      </label>
+      <label>Prénom
+        <input id="f-prenom" type="text" autocomplete="off" autocapitalize="words" required>
+      </label>
+      <label>Classe
+        <select id="f-classe" required>
+          <option value="">— choisir —</option>
+          <option>CP</option><option>CE1</option><option>CE2</option><option>CM1</option><option>CM2</option>
+          <option>6e</option><option>5e</option><option>4e</option><option>3e</option><option>2nde</option><option>Supérieur</option>
+        </select>
+      </label>
+      <label>Date du jour <span class="aide">jj/mm/aaaa</span>
+        <input id="f-date" type="text" inputmode="numeric" placeholder="jj/mm/aaaa" autocomplete="off">
+      </label>
+      <label>Date de début du suivi <span class="aide">mm/aaaa</span>
+        <input id="f-suivi" type="text" inputmode="numeric" placeholder="mm/aaaa" autocomplete="off">
+      </label>
+      <p id="erreur-identite" class="message erreur"></p>
+      <div class="boutons">
+        <button type="button" id="btn-annuler-identite" class="secondaire">Retour</button>
+        <button type="submit">Valider</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- Transition entre deux parties -->
+  <section id="ecran-transition" class="ecran cache">
+    <p class="etape" id="transition-etape"></p>
+    <div class="chemin" id="transition-chemin" aria-hidden="true"></div>
+    <h1 id="transition-titre"></h1>
+    <div class="mascotte-ligne">
+      <div class="mascotte"></div>
+      <p class="bulle" id="transition-consigne"></p>
+    </div>
+    <div class="boutons centre">
+      <button id="btn-commencer" class="grand">Commencer</button>
+    </div>
+    <div class="boutons centre">
+      <button id="btn-pause" class="secondaire cache">Mettre en pause</button>
+    </div>
+  </section>
+
+  <!-- Séries : accents, ponctuation, signes -->
+  <section id="ecran-serie" class="ecran cache">
+    <div class="entete-serie">
+      <p class="etape" id="serie-titre"></p>
+      <div class="points" id="serie-points" aria-hidden="true"></div>
+    </div>
+    <div class="zone-cible">
+      <div class="cible" id="serie-cible"></div>
+    </div>
+    <!-- Barre de saisie : le jeune tape sa réponse, puis la valide. -->
+    <div class="ligne-saisie">
+      <input id="serie-saisie" class="saisie-barre" type="text" autocomplete="off" autocorrect="off"
+             autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Ta réponse">
+      <button id="serie-valider" class="grand" disabled>Valider</button>
+    </div>
+    <div class="mascotte-ligne">
+      <div class="mascotte petite"></div>
+      <p class="bulle" id="serie-consigne"></p>
+    </div>
+    <div class="boutons centre">
+      <button id="serie-passer" class="secondaire">Passer</button>
+    </div>
+  </section>
+
+  <!-- Chiffres : chasse-taupe -->
+  <section id="ecran-taupe" class="ecran ecran-large cache">
+    <div class="entete-taupe">
+      <p class="etape">Chiffres</p>
+      <p class="compteur-taupes" id="taupe-progression"></p>
+    </div>
+    <div class="terrain" id="terrain">
+      <!-- Champ invisible : il garde le clavier de l'iPad ouvert et reçoit les touches. -->
+      <input id="taupe-saisie" class="saisie-cachee" type="text" autocomplete="off" autocorrect="off"
+             autocapitalize="off" spellcheck="false" aria-label="Zone de frappe">
+      <div class="rangee" id="rangee"></div>
+      <div class="marteau" id="marteau"><div class="bras"></div></div>
+    </div>
+    <p class="consigne-taupe">Tape sur le clavier le chiffre du trou où sort la taupe !</p>
+    <div class="boutons centre">
+      <button id="taupe-passer" class="secondaire">Passer</button>
+    </div>
+  </section>
+
+  <!-- Copie : choix du texte -->
+  <section id="ecran-choix" class="ecran cache">
+    <p class="etape">Copie</p>
+    <h1>Choisis ton texte</h1>
+    <div class="cartes-textes" id="cartes-textes"></div>
+  </section>
+
+  <!-- Copie : exercice -->
+  <section id="ecran-copie" class="ecran ecran-large cache">
+    <div class="entete-copie">
+      <p class="etape" id="copie-titre"></p>
+      <p class="chrono" id="chrono">300 s</p>
+    </div>
+    <div class="modele" id="copie-modele"></div>
+    <textarea id="copie-saisie" rows="6" aria-label="Zone de copie"></textarea>
+    <div class="boutons centre">
+      <button id="btn-copie-choix" class="secondaire">← Choix du texte</button>
+      <button id="btn-copie-pause" class="secondaire">Pause</button>
+      <button id="btn-termine" disabled>Terminé</button>
+    </div>
+  </section>
+
+  <!-- Pause -->
+  <section id="ecran-pause" class="ecran cache">
+    <h1>Évaluation en pause</h1>
+    <p class="centre" id="pause-entre">Les réponses sont enregistrées sur cet iPad.<br>
+      À la prochaine ouverture, l'évaluation reprendra à la partie : <b id="pause-suite"></b>.</p>
+    <p class="centre cache" id="pause-copie">Ton texte est gardé et le chrono est arrêté.<br>
+      Tu pourras continuer exactement là où tu t'es arrêté.</p>
+    <div class="boutons centre">
+      <button id="btn-reprendre-copie" class="grand cache">Reprendre la copie</button>
+      <button id="btn-retour-accueil-pause" class="secondaire">Retour à l'accueil</button>
+    </div>
+  </section>
+
+  <!-- Fin -->
+  <section id="ecran-fin" class="ecran cache">
+    <h1>Évaluation terminée</h1>
+    <div class="mascotte-ligne">
+      <div class="mascotte saute"></div>
+      <p class="bulle">Bravo et merci ! Voici tes résultats.</p>
+    </div>
+    <div id="retour" class="retour"></div>
+    <div class="carte">
+      <div class="boutons centre">
+        <button id="btn-partager-fin" class="grand">Partager les données</button>
+      </div>
+      <p id="fin-message" class="message centre"></p>
+      <hr>
+      <p class="aide">Une fois le fichier bien reçu par l'ergothérapeute :</p>
+      <div class="boutons">
+        <button id="btn-effacer-fin" class="danger">Fichier bien reçu : effacer de cet iPad</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Fenêtre de question (reprendre / recommencer, confirmer un changement de texte) -->
+  <div id="modale" class="modale cache" role="dialog" aria-modal="true" aria-labelledby="modale-texte">
+    <div class="modale-boite">
+      <p id="modale-texte"></p>
+      <div class="boutons centre" id="modale-boutons"></div>
+    </div>
+  </div>
+
+  <script>window.MODE_PRESENTATION = true;</script>
+  <script src="../commun/indicateurs.js"></script>
+  <script src="textes.js"></script>
+  <script src="app.js"></script>
+  <script src="presentation.js"></script>
+</body>
+</html>

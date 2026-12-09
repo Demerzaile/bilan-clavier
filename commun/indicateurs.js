@@ -6,12 +6,19 @@
    ergothérapeute.
    ===================================================================== */
 
-// Repères de vitesse (mots/min) par classe, SPEC 2.7. CP à CM2 : vitesses
-// d'écriture manuscrite du BHK enfant ÷ 5. 6e à 3e et lycée : valeurs données le
-// 06/12/2026 (source non précisée) ; « 2nde » reçoit la valeur « Lycée ».
+// Repères de vitesse (mots/min) par classe, SPEC 2.7.
+// - CP à CM2 : vitesses d'écriture manuscrite du BHK enfant (10, 24, 34, 45, 46
+//   signes/min, source secondaire : blog) ÷ 5.
+// - 6e à 3e : moyennes du BHK Ado (fichier Echelles/BHK Ado.xls, caractères en
+//   5 min : 330, 371, 407, 430) ÷ 25. Valeurs gardées exactes, arrondies à
+//   l'affichage seulement.
+// - 2nde et Supérieur : pas de valeur BHK. Repli sur le visuel Facil'Ordys
+//   (lecture graphique) : milieu de la case de la 2nde (22 à 23) et début de la
+//   zone « Supérieur » (26).
 const REPERES_VITESSE = {
   CP: 2.0, CE1: 4.8, CE2: 6.8, CM1: 9.0, CM2: 9.2,
-  "6e": 14, "5e": 15, "4e": 16, "3e": 17, "2nde": 25, "Supérieur": 30,
+  "6e": 330 / 25, "5e": 371 / 25, "4e": 407 / 25, "3e": 430 / 25,
+  "2nde": 22.5, "Supérieur": 26,
 };
 
 // Seuil d'arrêt pendant la copie (proposé, à valider : SPEC 3.1).

@@ -1,6 +1,6 @@
 // Mode hors ligne : copie tous les fichiers de l'app à la première ouverture.
 // Changer VERSION à chaque mise à jour publiée.
-const VERSION = "ergo-0.2.0";
+const VERSION = "ergo-0.2.1";
 const FICHIERS = [
   "./",
   "index.html",

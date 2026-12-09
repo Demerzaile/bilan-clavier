@@ -4,7 +4,7 @@ const TEXTES_COPIE = [
     "id": "seguin",
     "titre": "La Chèvre de monsieur Seguin",
     "auteur": "Alphonse Daudet",
-    "texte": "Quand la chèvre blanche arriva dans la montagne, ce fut un ravissement général. Jamais les vieux sapins n'avaient rien vu d'aussi joli. On la reçut comme une petite reine. Les châtaigniers se baissaient jusqu'à terre pour la caresser du bout de leurs branches. Les genêts d'or s'ouvraient sur son passage, et sentaient bon tant qu'ils pouvaient. Toute la montagne lui fit fête. Tu penses, Gringoire, si notre chèvre était heureuse! Plus de corde, plus de pieu, rien qui l'empêchât de gambader, de brouter à sa guise. C'est là qu'il y en avait de l'herbe!",
+    "texte": "Quand la chèvre blanche arriva dans la montagne, ce fut un ravissement général. Jamais les vieux sapins n'avaient rien vu d'aussi joli. On la reçut comme une petite reine. Les châtaigniers se baissaient jusqu'à terre pour la caresser du bout de leurs branches. Les genêts d'or s'ouvraient sur son passage, et sentaient bon tant qu'ils pouvaient. Toute la montagne lui fit fête. Tu penses, Gringoire, si notre chèvre était heureuse ! Plus de corde, plus de pieu, rien qui l'empêchât de gambader, de brouter à sa guise. C'est là qu'il y en avait de l'herbe !",
     "image": "img/seguin.jpg"
   },
   {
